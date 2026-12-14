@@ -1011,12 +1011,14 @@ async function importarSugestoes(file){if(S.busy)return;let lista;try{lista=JSON
   const alvo=[];let fora=0,decididas=0;
   for(const it of lista){const n=(it.id&&porId.get(it.id))||porCite.get(norm((it.orgao||'')+'|'+(it.norma||'')));const g=it.sugestao||it;
     if(!n||!g||!['Aplicável','Não aplicável'].includes(g.aplicabilidade)){fora++;continue}
-    if(!['Nova','Em análise'].includes(n.status||'Nova')){decididas++;continue}
-    const {id,orgao,norma,sugestao,...resto}=it;alvo.push([n,JSON.stringify({em:new Date().toISOString(),fonte:'Claude',...(sugestao||resto)})])}
+    const reab=!['Nova','Em análise'].includes(n.status||'Nova');if(reab&&!it.reabrir){decididas++;continue}
+    const {id,orgao,norma,sugestao,reabrir,...resto}=it;alvo.push([n,JSON.stringify({em:new Date().toISOString(),fonte:'Claude',...(sugestao||resto)}),reab])}
   if(!alvo.length){toast('Nenhuma norma pendente encontrada no arquivo.','crit');return}
-  S.busy=true;window.CN_pausa=true;let ok=0;const fila=alvo.slice();
-  const trab=async()=>{while(fila.length){const [n,j]=fila.shift();await S.db.doc('normas/'+n.id).update({sugestaoIa:j,...stamp(false)});n.sugestaoIa=j;ok++;if(ok%10===0){S.sugImp=ok+' de '+alvo.length;render()}}};
-  try{await Promise.all(Array.from({length:4},trab));toast(ok+' sugestões gravadas'+(decididas?' · '+decididas+' já decididas ignoradas':'')+(fora?' · '+fora+' não encontradas':'')+'.')}
+  S.busy=true;window.CN_pausa=true;let ok=0,reabertas=0;const fila=alvo.slice();
+  const trab=async()=>{while(fila.length){const [n,j,reab]=fila.shift();const upd={sugestaoIa:j,...stamp(false)};
+    if(reab){const h=histOf(n);h.push({em:new Date().toISOString(),por:(S.me&&S.me.name)||'',motivo:'Revisão da base pelo Claude',resultado:'Reaberta para Pré-análise',status:n.status||'',aplicabilidade:aplicOf(n),planoAcao:n.planoAcao||'',prazoAcordado:n.prazoAcordado||'',planoDescricao:n.planoDescricao||'',riscoResponsavel:n.riscoResponsavel||'',criticidade:n.criticidade||'',observacoes:n.observacoes||''});upd.historicoAnalises=JSON.stringify(h.slice(-30));upd.status='Em análise';reabertas++}
+    await S.db.doc('normas/'+n.id).update(upd);Object.assign(n,upd);ok++;if(ok%10===0){S.sugImp=ok+' de '+alvo.length;render()}}};
+  try{await Promise.all(Array.from({length:4},trab));toast(ok+' sugestões gravadas'+(reabertas?' · '+reabertas+' reabertas':'')+(decididas?' · '+decididas+' já decididas ignoradas':'')+(fora?' · '+fora+' não encontradas':'')+'.')}
   catch(e){onWriteErr(e);if(ok)toast(ok+' sugestões gravadas antes do erro.','crit')}
   finally{window.CN_pausa=false;S.busy=false;S.sugImp='';render()}}
 function vBackup(){return `<div class="box"><div class="pad" style="display:flex;flex-direction:column;gap:12px;align-items:flex-start;max-width:640px"><p style="margin:0">Arquivo com todos os dados do sistema: normas, ações, obrigações, encaminhamentos, comentários, usuários e auditoria. Senhas e arquivos das evidências não entram.</p><a class="btn pri" href="/api/admin/backup">Baixar cópia de segurança</a></div></div>`}
