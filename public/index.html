@@ -1003,7 +1003,22 @@ function vInteg(){if(!S.isAdmin)return '';if(S.integ===undefined&&!S.integErro)c
       <div class="muted" style="font-size:13px;margin-top:4px">Copilot Studio › agente › Ferramentas › Adicionar ferramenta › Model Context Protocol › autenticação por chave de API, no cabeçalho Authorization.</div></div>`:''}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn${S.integConf==='gerar'?' pri':i.ativa?'':' pri'}" data-act="integ-gerar">${S.integConf==='gerar'?(i.ativa?'Confirmar: a chave atual deixa de funcionar':'Confirmar'):(i.ativa?'Gerar nova chave':'Gerar chave')}</button>
       ${i.ativa?`<button type="button" class="btn${S.integConf==='revogar'?' pri':''}" data-act="integ-revogar">${S.integConf==='revogar'?'Confirmar revogação':'Revogar chave'}</button>`:''}</div>
+    ${S.canWrite&&S.db?`<div style="border-top:1px solid var(--line);padding-top:14px"><h3 style="margin:0 0 8px">Importar sugestões</h3><label class="btn" for="sugFile" style="cursor:pointer">${S.sugImp?esc(S.sugImp):'Escolher arquivo'}<input type="file" id="sugFile" accept=".json" hidden></label></div>`:''}
   </div></div>`}
+// Sugestões de classificação geradas fora do sistema (arquivo .json): grava em sugestaoIa, sem alterar status nem análise.
+async function importarSugestoes(file){if(S.busy)return;let lista;try{lista=JSON.parse(await file.text());if(!Array.isArray(lista))lista=lista.sugestoes||[]}catch{toast('Arquivo inválido.','crit');return}
+  const porId=new Map(S.normas.map(n=>[n.id,n])),porCite=new Map();S.normas.forEach(n=>{const k=norm((n.orgao||'')+'|'+cite(n));porCite.set(k,porCite.has(k)?null:n)});
+  const alvo=[];let fora=0,decididas=0;
+  for(const it of lista){const n=(it.id&&porId.get(it.id))||porCite.get(norm((it.orgao||'')+'|'+(it.norma||'')));const g=it.sugestao||it;
+    if(!n||!g||!['Aplicável','Não aplicável'].includes(g.aplicabilidade)){fora++;continue}
+    if(!['Nova','Em análise'].includes(n.status||'Nova')){decididas++;continue}
+    const {id,orgao,norma,sugestao,...resto}=it;alvo.push([n,JSON.stringify({em:new Date().toISOString(),fonte:'Claude',...(sugestao||resto)})])}
+  if(!alvo.length){toast('Nenhuma norma pendente encontrada no arquivo.','crit');return}
+  S.busy=true;window.CN_pausa=true;let ok=0;const fila=alvo.slice();
+  const trab=async()=>{while(fila.length){const [n,j]=fila.shift();await S.db.doc('normas/'+n.id).update({sugestaoIa:j,...stamp(false)});n.sugestaoIa=j;ok++;if(ok%10===0){S.sugImp=ok+' de '+alvo.length;render()}}};
+  try{await Promise.all(Array.from({length:4},trab));toast(ok+' sugestões gravadas'+(decididas?' · '+decididas+' já decididas ignoradas':'')+(fora?' · '+fora+' não encontradas':'')+'.')}
+  catch(e){onWriteErr(e);if(ok)toast(ok+' sugestões gravadas antes do erro.','crit')}
+  finally{window.CN_pausa=false;S.busy=false;S.sugImp='';render()}}
 function vBackup(){return `<div class="box"><div class="pad" style="display:flex;flex-direction:column;gap:12px;align-items:flex-start;max-width:640px"><p style="margin:0">Arquivo com todos os dados do sistema: normas, ações, obrigações, encaminhamentos, comentários, usuários e auditoria. Senhas e arquivos das evidências não entram.</p><a class="btn pri" href="/api/admin/backup">Baixar cópia de segurança</a></div></div>`}
 // Regras de triagem: palavras-chave na ementa/tema sugerem tema, áreas e risco. Ficam em sistema/config (regrasTriagem).
 const regras=()=>(S.cfg&&Array.isArray(S.cfg.regrasTriagem))?S.cfg.regrasTriagem:[];
@@ -1760,6 +1775,7 @@ dlg.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.cont
 dlg.addEventListener('change',e=>{if(e.target.id==='evFile'&&e.target.files.length){uploadEv([...e.target.files]);e.target.value=''}if(e.target.id==='impFile'&&e.target.files[0]){readImport(e.target.files[0]);e.target.value=''}});
 main.addEventListener('input',e=>{if(e.target.id==='destNovo')S.destNovo=e.target.value});
 main.addEventListener('input',e=>{const rg=e.target.dataset&&e.target.dataset.rg;if(rg&&S.regrasEd&&(rg==='palavras'||rg==='tema')){S.regrasEd[+e.target.dataset.i][rg]=e.target.value;return}});
+main.addEventListener('change',e=>{if(e.target.id==='sugFile'&&e.target.files[0]){importarSugestoes(e.target.files[0]);e.target.value=''}});
 main.addEventListener('change',e=>{const rg=e.target.dataset&&e.target.dataset.rg;if(!rg||!S.regrasEd)return;const r=S.regrasEd[+e.target.dataset.i];if(rg==='risco')r.risco=e.target.value;if(rg==='area'){const v=e.target.value;r.areas=(r.areas||[]).filter(x=>norm(x)!==norm(v));if(e.target.checked)r.areas.push(v)}});
 main.addEventListener('input',e=>{const id=e.target.id;if(id==='nq'){S.nf.q=e.target.value;render()}if(id==='aq'){S.af.q=e.target.value;render()}if(id==='uq'){S.cfgF.q=e.target.value;render()}});
 main.addEventListener('change',e=>{const id=e.target.id,v=e.target.value;if(id==='no')S.nf.orgao=v;else if(id==='ns')S.nf.status=v;else if(id==='nc')S.nf.crit=v;else if(id==='na')S.nf.apl=v;else if(id==='ncs')S.nf.cons=v;else if(id==='as')S.af.status=v;else if(id==='aa')S.af.area=v;else if(id==='ao')S.af.orgao=v;else if(id==='ap')S.af.prazo=v;else if(id==='ade')S.af.de=v;else if(id==='aate')S.af.ate=v;else if(id==='auf')S.auf.tipo=v;else if(id==='pf')S.pf=v;else if(id==='up')S.cfgF.perfil=v;else if(id==='usit')S.cfgF.sit=v;else return;render()});
