@@ -289,3 +289,5 @@ EXCEPTION WHEN others THEN RAISE NOTICE 'Reinício das normas não aplicado: %',
 END $$;
 -- As cópias do reinício de 17/11/2026 não são mais necessárias (ocupavam espaço no banco); a cópia de segurança agora é baixada em Configurações
 DROP TABLE IF EXISTS bkp_20261117_normas, bkp_20261117_acoes, bkp_20261117_evidencias, bkp_20261117_encaminhamentos, bkp_20261117_usuarios;
+-- Órgãos além de BACEN/CMN/CVM/ANBIMA (B3, BNDES, Receita Federal etc., como no MK Compliance): a lista válida fica na tela
+ALTER TABLE normas DROP CONSTRAINT IF EXISTS normas_orgao_check;
