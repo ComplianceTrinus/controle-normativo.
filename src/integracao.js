@@ -1,5 +1,5 @@
 'use strict';
-// Integração somente leitura para assistentes de IA (Claude e Microsoft Copilot) via MCP — Model Context Protocol.
+// Integração para assistentes de IA (consulta + registro de sugestão) (Claude e Microsoft Copilot) via MCP — Model Context Protocol.
 // Endpoint: POST /mcp/<chave> (Claude) ou POST /mcp com "Authorization: Bearer <chave>" (Copilot Studio).
 // A chave é gerada por um Admin em Configurações > Integrações; o sistema guarda só o hash (SHA-256).
 const crypto = require('crypto');
@@ -288,6 +288,30 @@ async function precedentes(a) {
   };
 }
 
+// ---- Registro da sugestão (única escrita da integração: não altera status nem análise) ----
+const txt = (v, n) => String(v ?? '').trim().slice(0, n);
+async function registrarSugestao(a) {
+  if (!a.id) return { erro: 'Informe o id da norma (de obter_norma ou normas_para_triagem).' };
+  const r = await q('SELECT id, tipo, orgao, numero FROM normas WHERE id = $1 AND excluido_em IS NULL', [String(a.id)]);
+  if (!r.rows.length) return { erro: 'Norma não encontrada.' };
+  const ap = ['Aplicável', 'Não aplicável'].includes(a.aplicabilidade) ? a.aplicabilidade : '';
+  if (!ap) return { erro: 'aplicabilidade deve ser "Aplicável" ou "Não aplicável".' };
+  const sn = v => (['Sim', 'Não'].includes(v) ? v : '');
+  const sug = {
+    em: new Date().toISOString(), fonte: txt(a.fonte, 60) || 'Agente Regulatório',
+    resumo: txt(a.resumo, 1200), aplicabilidade: ap,
+    risco: ['Baixa', 'Média', 'Alta'].includes(a.risco) ? a.risco : '', criterios: txt(a.criterios, 600),
+    area: txt(a.area, 200), tema: txt(a.tema, 120),
+    plano_acao: sn(a.plano_acao), acoes_sugeridas: txt(a.acoes_sugeridas, 1500), prazo_referencia: txt(a.prazo_referencia, 60),
+    envio_regulador: sn(a.envio_regulador), atualizar_politica: sn(a.atualizar_politica),
+    justificativa: txt(a.justificativa, 2000), precedentes: txt(a.precedentes, 1000),
+    confianca: ['alta', 'média', 'baixa'].includes(String(a.confianca || '').toLowerCase()) ? String(a.confianca).toLowerCase() : '',
+  };
+  await q('UPDATE normas SET sugestao_ia = $2, atualizado_em = now() WHERE id = $1', [r.rows[0].id, JSON.stringify(sug)]);
+  await registrarAuditoria({ acao: 'Sugeriu', tipo: 'Norma', ref: cite(r.rows[0]), detalhe: `${sug.fonte}: ${ap}${sug.risco ? ', risco ' + sug.risco : ''}` }, null);
+  return { ok: true, norma: cite(r.rows[0]), mensagem: 'Sugestão registrada. Ela aparece na ficha da norma no Regulatório Trinus para o Compliance revisar e aplicar.' };
+}
+
 // ---- Ferramentas MCP ----
 const SITUACOES = ['Nova', 'Em análise', 'Aplicável', 'Não aplicável', 'Adequada', 'Revogada', 'Acervo'];
 const LEITURA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -389,11 +413,37 @@ const FERRAMENTAS = [
     },
     fn: precedentes,
   },
+  {
+    name: 'registrar_sugestao', title: 'Registrar sugestão na norma',
+    description: 'Grava a sugestão de classificação na ficha da norma no Regulatório Trinus, para o Compliance revisar e aplicar. Não altera status, aplicabilidade nem a análise oficial. Use depois de analisar a norma.',
+    inputSchema: {
+      type: 'object',
+      required: ['id', 'aplicabilidade'],
+      properties: {
+        id: { type: 'string', description: 'id da norma' },
+        resumo: { type: 'string', description: 'O que a norma determina, em até 3 linhas' },
+        aplicabilidade: { type: 'string', enum: ['Aplicável', 'Não aplicável'] },
+        risco: { type: 'string', enum: ['Baixa', 'Média', 'Alta'] },
+        criterios: { type: 'string', description: 'Critérios da matriz de risco que se encaixam' },
+        area: { type: 'string', description: 'Área(s) responsável(is), separadas por vírgula, usando os nomes de contexto_classificacao' },
+        tema: { type: 'string' },
+        plano_acao: { type: 'string', enum: ['Sim', 'Não'] },
+        acoes_sugeridas: { type: 'string' }, prazo_referencia: { type: 'string' },
+        envio_regulador: { type: 'string', enum: ['Sim', 'Não'] },
+        atualizar_politica: { type: 'string', enum: ['Sim', 'Não'] },
+        justificativa: { type: 'string', description: 'Por que se aplica ou não às empresas da Trinus' },
+        precedentes: { type: 'string', description: 'Normas parecidas consideradas e como foram decididas' },
+        confianca: { type: 'string', enum: ['alta', 'média', 'baixa'] },
+        fonte: { type: 'string', description: 'Ex.: Agente Regulatório (Copilot) ou Claude' },
+      },
+    },
+    fn: registrarSugestao, escrita: true,
+  },
 ];
 
 const INSTRUCOES = 'Regulatório Trinus: controle normativo do Compliance da Trinus (normas de BACEN, CMN, CVM, ANBIMA e outros, '
-  + 'análise de aplicabilidade, planos de ação e obrigações regulatórias). Acesso somente leitura. Comece por resumo_regulatorio ou buscar_normas. '
-  + 'Para sugerir classificação de uma norma: obter_norma, contexto_classificacao e precedentes; a decisão final é do Compliance, no sistema.';
+  + 'análise de aplicabilidade, planos de ação e obrigações regulatórias). Só consulta; a única gravação é a sugestão (registrar_sugestao), que não altera a análise. Comece por resumo_regulatorio ou buscar_normas. '
+  + 'Para sugerir classificação de uma norma: obter_norma, contexto_classificacao e precedentes; depois grave com registrar_sugestao. A decisão final é do Compliance, no sistema.';
 
 async function tratarMensagem(m) {
   const id = m && m.id;
@@ -413,7 +463,7 @@ async function tratarMensagem(m) {
     }
     case 'ping': return ok({});
     case 'tools/list':
-      return ok({ tools: FERRAMENTAS.map(({ fn, ...t }) => ({ ...t, annotations: { title: t.title, ...LEITURA } })) });
+      return ok({ tools: FERRAMENTAS.map(({ fn, escrita, ...t }) => ({ ...t, annotations: { title: t.title, ...LEITURA, ...(escrita ? { readOnlyHint: false, idempotentHint: true } : {}) } })) });
     case 'tools/call': {
       const nome = m.params && m.params.name;
       const f = FERRAMENTAS.find(x => x.name === nome);
