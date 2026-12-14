@@ -573,9 +573,10 @@ const ORGAOS=['BACEN','CMN','CVM','ANBIMA','B3','BNDES','Receita Federal','Minis
 const ORG_COR=['BACEN','CMN','CVM','ANBIMA'];
 const SIGLA={BACEN:'BCB',CMN:'CMN',CVM:'CVM',ANBIMA:'ANBIMA',Outro:''};
 const TIPOS=['Resolução','Resolução Conjunta','Circular','Carta Circular','Instrução Normativa','Instrução Normativa Conjunta','Ato Normativo Conjunto','Decisão Conjunta','Portaria Conjunta','Ofício Circular','Comunicado','Código','Regras e Procedimentos','Audiência Pública','Deliberação','Parecer de Orientação','Lei','Decreto','Outro'];
-const ST_NORMA=['Nova','Em análise','Aplicável','Não aplicável','Adequada','Revogada'];
-const ST_COLOR={'Nova':'info','Em análise':'warn','Aplicável':'acc','Não aplicável':'mute','Adequada':'ok','Revogada':'mute'};
-const ST_BAR={'Nova':'var(--info)','Em análise':'var(--warn)','Aplicável':'var(--accent)','Não aplicável':'var(--line)','Adequada':'var(--ok)','Revogada':'var(--muted)'};
+const ST_NORMA=['Nova','Em análise','Aplicável','Não aplicável','Adequada','Revogada','Acervo'];
+const ST_COLOR={'Nova':'info','Em análise':'warn','Aplicável':'acc','Não aplicável':'mute','Adequada':'ok','Revogada':'mute','Acervo':'mute'};
+const ST_BAR={'Nova':'var(--info)','Em análise':'var(--warn)','Aplicável':'var(--accent)','Não aplicável':'var(--line)','Adequada':'var(--ok)','Revogada':'var(--muted)','Acervo':'var(--mute-soft)'};
+const HIST_ATE='2025-01-01';const isHist=n=>(n.status||'Nova')==='Nova'&&!!n.dataPublicacao&&n.dataPublicacao<HIST_ATE;const stN=n=>isHist(n)?'Acervo':(n.status||'Nova');
 const CRIT=['Alta','Média','Baixa'];
 // Risco jurídico-regulatório (gravado como Alta/Média/Baixa, exibido como Alto/Médio/Baixo)
 const RISCO={Alta:'Alto',Média:'Médio',Baixa:'Baixo'};const rl=v=>RISCO[v]||v||'—';const NIVEL={Baixa:1,Média:2,Alta:3};
@@ -690,7 +691,7 @@ function pendencias(){const it=[];const add=(n,txt,cor,attrs)=>{if(n>0)it.push({
     add(late,pl(late,'norma recebida com prazo vencido','normas recebidas com prazo vencido'),'crit','data-act="goto" data-go="recebidas"');
     add(pend.length-late,pl(pend.length-late,'norma aguardando o seu retorno','normas aguardando o seu retorno'),'warn','data-act="goto" data-go="recebidas"');
   }else{
-    const triagem=S.normas.filter(n=>(n.status||'Nova')==='Nova').length;
+    const triagem=S.normas.filter(n=>stN(n)==='Nova').length;
     const vencidos=enc.filter(e=>!e.respondidoEm&&days(e.prazo)!=null&&days(e.prazo)<0).length;
     add(vencidos,pl(vencidos,'encaminhamento sem retorno da área no prazo','encaminhamentos sem retorno das áreas no prazo'),'crit','data-act="goto" data-go="indicadores"');
     enc.filter(e=>e.respondidoEm&&days(e.respondidoEm.slice(0,10))!=null&&days(e.respondidoEm.slice(0,10))>=-7).slice(0,5).forEach(e=>{const n=S.normas.find(x=>x.id===e.normaId);if(n)it.push({n:1,txt:`<b>${esc(e.area)}</b> enviou o retorno sobre ${esc(cite(n))}`,html:true,cor:'ok',attrs:`data-act="open-norma" data-id="${esc(n.id)}"`})});
@@ -709,7 +710,7 @@ function renderSino(){const el=$('#sino');if(!el)return;if(S.dbState!=='ready'){
   el.innerHTML=`<button type="button" aria-haspopup="true" aria-expanded="${S.sinoAberto?'true':'false'}" aria-label="${tot?tot+' pendências':'Sem pendências'}" title="Pendências">${SINO_SVG}${tot?`<span class="badge">${tot>99?'99+':tot}</span>`:''}</button>${S.sinoAberto?`<div class="pn" role="menu"><h3>Pendências</h3>${it.length?it.map(x=>`<a class="ni" role="menuitem" href="#" ${x.attrs} style="--c:${cor[x.cor]}"><i></i><span>${x.html?x.txt:`<b>${x.n}</b> ${esc(x.txt)}`}</span></a>`).join(''):'<div class="vazio">Nenhuma pendência no momento.</div>'}</div>`:''}`}
 function renderNav(){
   const r=route();const late=S.acoes.filter(a=>acaoStatus(a)==='Atrasada').length+S.obrig.filter(o=>obStatus(o)[0]==='Atrasada').length;
-  const triage=S.normas.filter(n=>(n.status||'Nova')==='Nova').length;
+  const triage=S.normas.filter(n=>stN(n)==='Nova').length;
   const cnt={normas:triage?`<span class="cnt" title="Para triagem">${triage}</span>`:'',acoes:'',obrigacoes:''};
   const pend=(S.enc||[]).filter(e=>!e.respondidoEm).length;if(S.isArea&&pend)cnt.recebidas=`<span class="cnt${(S.enc||[]).some(e=>!e.respondidoEm&&days(e.prazo)!=null&&days(e.prazo)<0)?' alert':''}" title="Aguardando retorno">${pend}</span>`;
   const la=S.acoes.filter(a=>acaoStatus(a)==='Atrasada').length,lo=S.obrig.filter(o=>obStatus(o)[0]==='Atrasada').length;
@@ -735,7 +736,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=document.qu
 /* ---------- Painel ---------- */
 function vPainel(){
   const loading=!S.loaded.normas;
-  const triage=S.normas.filter(n=>(n.status||'Nova')==='Nova').length;
+  const triage=S.normas.filter(n=>stN(n)==='Nova').length;
   const analise=S.normas.filter(n=>n.status==='Em análise').length;
   const late=S.acoes.filter(a=>acaoStatus(a)==='Atrasada').length;
   const ob30=S.obrig.filter(o=>!o.concluida&&days(o.proximoVencimento)!=null&&days(o.proximoVencimento)<=30).length;
@@ -744,13 +745,13 @@ function vPainel(){
   const ag=[];const lim=30;
   for(const a of S.acoes){const st=acaoStatus(a);if(st==='Concluída'||st==='Cancelada'||!a.prazo)continue;const d=days(a.prazo);if(d<=lim){const n=S.normas.find(x=>x.id===a.normaId);ag.push({d:a.prazo,dd:d,t:a.descricao,s:'Ação · '+(n?cite(n):'sem norma')+(a.responsavel?' · '+a.responsavel:''),act:'open-acao',id:a.id})}}
   for(const o of S.obrig){if(o.concluida||!o.proximoVencimento)continue;const d=days(o.proximoVencimento);if(d<=lim)ag.push({d:o.proximoVencimento,dd:d,t:o.titulo,s:'Obrigação '+(o.periodicidade||'').toLowerCase()+' · '+o.orgao+(o.responsavel?' · '+o.responsavel:''),act:'open-obrig',id:o.id})}
-  for(const n of S.normas){if(!n.prazoAdequacao||['Adequada','Não aplicável','Revogada'].includes(n.status))continue;const d=days(n.prazoAdequacao);if(d<=lim)ag.push({d:n.prazoAdequacao,dd:d,t:'Prazo de adequação: '+cite(n),s:'Norma · '+(n.status||'Nova'),act:'open-norma',id:n.id})}
+  for(const n of S.normas){if(!n.prazoAdequacao||['Adequada','Não aplicável','Revogada'].includes(n.status))continue;const d=days(n.prazoAdequacao);if(d<=lim)ag.push({d:n.prazoAdequacao,dd:d,t:'Prazo de adequação: '+cite(n),s:'Norma · '+stN(n),act:'open-norma',id:n.id})}
   ag.sort((a,b)=>a.d<b.d?-1:1);
   const agHtml=ag.length?`<ul class="agenda">${ag.slice(0,14).map(i=>{const dt=pISO(i.d);return `<li class="${i.dd<0?'late':''}" data-act="${i.act}" data-id="${esc(i.id)}"><div class="d">${esc(fmtD(i.d).slice(0,5))}<small>${i.dd<0?(-i.dd)+'d atraso':i.dd===0?'hoje':DSEM[dt.getDay()]}</small></div><div class="t"><b>${esc(i.t)}</b><span>${esc(i.s)}</span></div>${i.dd<0?pill('Atrasado','crit'):i.dd<=7?pill('Esta semana','warn'):''}</li>`}).join('')}</ul>`
     :`<div class="empty">${loading?'Carregando…':'Nada vence nos próximos 30 dias. Prazos de ações, obrigações e adequações aparecem aqui.'}</div>`;
   // barras por órgão
   const rows=ORGAOS.map(o=>{const ns=S.normas.filter(n=>n.orgao===o);return{o,ns}}).filter(r=>r.ns.length);
-  const barsHtml=rows.length?`<div class="bars">${rows.map(r=>`<div class="bar-row"><span>${og(r.o)}</span><div class="bar" role="img" aria-label="${esc(r.o)}: ${ST_NORMA.map(s=>s+' '+r.ns.filter(n=>(n.status||'Nova')===s).length).join(', ')}">${ST_NORMA.map(s=>{const c=r.ns.filter(n=>(n.status||'Nova')===s).length;return c?`<i style="width:${c/r.ns.length*100}%;background:${ST_BAR[s]}" title="${esc(s)}: ${c}"></i>`:''}).join('')}</div><span class="num muted" style="text-align:right">${r.ns.length}</span></div>`).join('')}
+  const barsHtml=rows.length?`<div class="bars">${rows.map(r=>`<div class="bar-row"><span>${og(r.o)}</span><div class="bar" role="img" aria-label="${esc(r.o)}: ${ST_NORMA.map(s=>s+' '+r.ns.filter(n=>stN(n)===s).length).join(', ')}">${ST_NORMA.map(s=>{const c=r.ns.filter(n=>stN(n)===s).length;return c?`<i style="width:${c/r.ns.length*100}%;background:${ST_BAR[s]}" title="${esc(s)}: ${c}"></i>`:''}).join('')}</div><span class="num muted" style="text-align:right">${r.ns.length}</span></div>`).join('')}
     <div class="legend">${ST_NORMA.map(s=>`<span><i style="background:${ST_BAR[s]}"></i>${s}</span>`).join('')}</div></div>`
     :`<div class="muted" style="font-size:14px">${loading?'Carregando…':'Sem normas cadastradas.'}</div>`;
   const recentes=[...S.normas].sort((a,b)=>(b.dataPublicacao||'')>(a.dataPublicacao||'')?1:-1).slice(0,6);
@@ -934,16 +935,16 @@ function vIndic(){
   const num=(label,v,sub)=>`<div class="stat"><div class="l">${label}</div><div class="v">${loading?'–':v}</div><div class="s">${sub}</div></div>`;
   // ações por prazo
   const b={np:0,ca:0,ed:0,v7:0,a30:0,a30p:0};for(const a of S.acoes){if(a.status==='Cancelada')continue;if(a.status==='Concluída'){(a.prazo&&a.concluidaEm&&a.concluidaEm>a.prazo)?b.ca++:b.np++;continue}const d=days(a.prazo);if(d==null||d>7)b.ed++;else if(d>=0)b.v7++;else if(d>=-30)b.a30++;else b.a30p++}
-  const stItems=ST_NORMA.map(s=>({label:s,v:ns.filter(n=>(n.status||'Nova')===s).length,c:'var(--s1)'}));
+  const stItems=ST_NORMA.map(s=>({label:s,v:ns.filter(n=>stN(n)===s).length,c:'var(--s1)'}));
   const acItems=[{label:'Concluídas no prazo',v:b.np,c:'var(--ok)'},{label:'Concluídas com atraso',v:b.ca,c:'var(--warn)'},{label:'Em aberto, em dia',v:b.ed,c:'var(--s1)'},{label:'Vencem em até 7 dias',v:b.v7,c:'var(--warn)'},{label:'Atrasadas até 30 dias',v:b.a30,c:'var(--crit)'},{label:'Atrasadas há mais de 30 dias',v:b.a30p,c:'var(--crit)'}];
   // por órgão
-  const org=ORGAOS.map(o=>{const x=ns.filter(n=>n.orgao===o);if(!x.length)return null;const st=s=>x.filter(n=>(n.status||'Nova')===s).length;
+  const org=ORGAOS.map(o=>{const x=ns.filter(n=>n.orgao===o);if(!x.length)return null;const st=s=>x.filter(n=>stN(n)===s).length;
     return{o,tot:x.length,nova:st('Nova'),an:st('Em análise'),apl:st('Aplicável')+st('Adequada'),plano:x.filter(n=>S.acoes.some(a=>a.normaId===n.id)).length,na:st('Não aplicável')}}).filter(Boolean);
   const pl=planos().filter(p=>!S.pf||p.sit===S.pf);const semPlano=ns.filter(n=>n.status==='Aplicável'&&!S.acoes.some(a=>a.normaId===n.id)).length;
   return `<div class="head"><div><h1>Indicadores</h1></div>
     <div class="actions"><button class="btn pri" data-act="relatorio">Relatório em PDF</button>${S.downloads&&window.XLSX?`<button class="btn" data-act="export-planos">Exportar planos</button>`:''}</div></div>
   <div class="stats">
-    ${num('Normas acompanhadas',ns.length,`${ns.filter(n=>(n.status||'Nova')==='Nova').length} para triagem · ${ns.filter(n=>n.status==='Em análise').length} em análise`)}
+    ${num('Normas acompanhadas',ns.length,`${ns.filter(n=>stN(n)==='Nova').length} para triagem · ${ns.filter(n=>n.status==='Em análise').length} em análise`)}
     ${num('Normas com plano de ação',aplPlano,`de ${apl.length} aplicáve${apl.length===1?'l':'is'}${semPlano?` · <span class="late-txt">${semPlano} sem plano</span>`:''}`)}
     ${num('Ações em aberto',acAbertas,`${S.acoes.filter(a=>a.status==='Concluída').length} concluídas no total`)}
     ${num('Ações atrasadas',atr,atr?'<span class="late-txt">prazo vencido</span>':'nenhuma com prazo vencido')}
@@ -972,7 +973,7 @@ const FILT_CONS=[['reg','Exige envio ao regulador'],['pol','Exige atualizar pol�
 function filtCons(n,k){return k==='reg'?n.envioRegulador==='Sim':k==='pol'?n.atualizaPolitica==='Sim':k==='reav'?reavPend(n).length>0:k==='ret'?retPend(n):true}
 // Retorno a validar: a área respondeu e a norma ainda não foi salva pelo Compliance depois dessa resposta
 const retPend=n=>{const t=Date.parse(n.atualizadoEm||'')||0;return (S.enc||[]).some(e=>e.normaId===n.id&&e.respondidoEm&&Date.parse(e.respondidoEm)>t)};
-function filtNormas(){const f=S.nf,q=norm(f.q);return S.normas.filter(n=>(!f.orgao||n.orgao===f.orgao)&&(!f.status||(n.status||'Nova')===f.status)&&(!f.crit||n.criticidade===f.crit)&&(!f.apl||filtApl(n,f.apl))&&(!f.cons||filtCons(n,f.cons))&&(!q||norm([cite(n),n.ementa,n.tema,n.responsavel,n.area,n.numero].join(' ')).includes(q)))
+function filtNormas(){const f=S.nf,q=norm(f.q);return S.normas.filter(n=>(!f.orgao||n.orgao===f.orgao)&&(!f.status||stN(n)===f.status)&&(!f.crit||n.criticidade===f.crit)&&(!f.apl||filtApl(n,f.apl))&&(!f.cons||filtCons(n,f.cons))&&(!q||norm([cite(n),n.ementa,n.tema,n.responsavel,n.area,n.numero].join(' ')).includes(q)))
   .sort((a,b)=>(b.dataPublicacao||'')>(a.dataPublicacao||'')?1:(b.dataPublicacao||'')<(a.dataPublicacao||'')?-1:0)}
 const SEL=()=>S.sel||(S.sel=new Set());
 /* ---------- Configurações (Admin): usuários, áreas e envio diário ---------- */
@@ -1154,13 +1155,13 @@ async function reavAcao(act,id){const n=S.normas.find(x=>x.id===id);if(!n)return
   if(act==='reav-revogar')Object.assign(upd,{status:'Revogada'});
   try{await S.db.doc('normas/'+id).update({...upd,...stamp(false)});await log('Reavaliou','Norma',cite(n),snap.resultado+' · '+motivo);
     toast(act==='reav-abrir'?'Norma reaberta para análise. A análise anterior ficou guardada no histórico.':act==='reav-revogar'?'Norma marcada como revogada.':'Registrado: alteração sem impacto na análise.');if(S.dlg&&S.dlg.id===id)drawDlg()}catch(e){onWriteErr(e)}}
-function resumoNormas(){const ld=!S.loaded.normas,c=st=>S.normas.filter(n=>(n.status||'Nova')===st).length,f=S.nf.status;
+function resumoNormas(){const ld=!S.loaded.normas,c=st=>S.normas.filter(n=>stN(n)===st).length,f=S.nf.status;
   const kp=(v,l,st)=>`<button class="kpi${f===st?' on':''}" data-act="goto" data-go="normas:${st}" aria-pressed="${f===st}"><span class="v">${ld?'–':v}</span><span class="l">${l}</span></button>`;
-  return `<div class="kpis kpis-n">${kp(c('Nova'),'Novas','Nova')}${kp(c('Em análise'),'Em análise','Em análise')}${S.isArea?'':(()=>{const r=ld?0:S.normas.filter(retPend).length,on=S.nf.cons==='ret';return `<button class="kpi${r?' kpi-ret':''}${on?' on':''}" data-act="nf-ret" aria-pressed="${on}"><span class="v">${ld||S.enc===undefined?'–':r}</span><span class="l">Retornos a validar</span></button>`})()}${kp(c('Aplicável'),'Aplicáveis, em adequação','Aplicável')}${kp(c('Adequada'),'Adequadas (finalizadas)','Adequada')}${kp(c('Não aplicável'),'Não aplicáveis','Não aplicável')}${(()=>{const r=ld?0:S.normas.filter(n=>reavPend(n).length).length;return r?`<button class="kpi kpi-reav${S.nf.cons==='reav'?' on':''}" data-act="nf-reav" aria-pressed="${S.nf.cons==='reav'}"><span class="v">${r}</span><span class="l">Para reavaliar</span></button>`:''})()}</div>`}
+  return `<div class="kpis kpis-n">${kp(c('Nova'),'Novas','Nova')}${kp(c('Em análise'),'Em análise','Em análise')}${S.isArea?'':(()=>{const r=ld?0:S.normas.filter(retPend).length,on=S.nf.cons==='ret';return `<button class="kpi${r?' kpi-ret':''}${on?' on':''}" data-act="nf-ret" aria-pressed="${on}"><span class="v">${ld||S.enc===undefined?'–':r}</span><span class="l">Retornos a validar</span></button>`})()}${kp(c('Aplicável'),'Aplicáveis, em adequação','Aplicável')}${kp(c('Adequada'),'Adequadas (finalizadas)','Adequada')}${kp(c('Não aplicável'),'Não aplicáveis','Não aplicável')}${kp(c('Acervo'),'Acervo','Acervo')}${(()=>{const r=ld?0:S.normas.filter(n=>reavPend(n).length).length;return r?`<button class="kpi kpi-reav${S.nf.cons==='reav'?' on':''}" data-act="nf-reav" aria-pressed="${S.nf.cons==='reav'}"><span class="v">${r}</span><span class="l">Para reavaliar</span></button>`:''})()}</div>`}
 function vNormas(){
   const list=filtNormas();const loading=!S.loaded.normas;const podeSel=!!(S.canWrite&&S.db);const sel=SEL();const nSel=list.filter(n=>sel.has(n.id)).length;const allSel=list.length>0&&nSel===list.length;
   const rows=list.map(n=>{const ac=S.acoes.filter(a=>a.normaId===n.id);const open=ac.filter(a=>!['Concluída','Cancelada'].includes(a.status)).length;const done=['Adequada','Não aplicável','Revogada'].includes(n.status);
-    return `<tr data-act="open-norma" data-id="${esc(n.id)}">${podeSel?`<td ${SELTD} data-act="sel-norma" data-id="${esc(n.id)}">${CB(sel.has(n.id))}</td>`:''}<td>${og(n.orgao)}</td><td><div class="cite">${esc(cite(n))}</div><div class="sub num">${esc(fmtD(n.dataPublicacao))}${n.tema?' · '+esc(n.tema):''}</div></td><td class="emcol"><div class="clip" title="${esc(n.ementa)}">${esc(n.ementa)}</div></td><td>${stPill(n.status)}${reavPend(n).length?`<div style="margin-top:4px">${pill('Reavaliar','warn')}</div>`:''}</td><td><span class="crit crit-${esc(n.criticidade||'Média')}">${esc(rl(n.criticidade))}</span></td><td>${esc(n.responsavel||'—')}${n.area?`<div class="sub">${esc(n.area)}</div>`:''}</td><td class="nowrap num">${prazoTxt(n.prazoAdequacao,done)}</td><td class="num nowrap">${ac.length?`${open} aberta${open===1?'':'s'}<div class="sub">${ac.length} no total</div>`:'<span class="muted">—</span>'}</td></tr>`}).join('');
+    return `<tr data-act="open-norma" data-id="${esc(n.id)}">${podeSel?`<td ${SELTD} data-act="sel-norma" data-id="${esc(n.id)}">${CB(sel.has(n.id))}</td>`:''}<td>${og(n.orgao)}</td><td><div class="cite">${esc(cite(n))}</div><div class="sub num">${esc(fmtD(n.dataPublicacao))}${n.tema?' · '+esc(n.tema):''}</div></td><td class="emcol"><div class="clip" title="${esc(n.ementa)}">${esc(n.ementa)}</div></td><td>${stPill(stN(n))}${reavPend(n).length?`<div style="margin-top:4px">${pill('Reavaliar','warn')}</div>`:''}</td><td><span class="crit crit-${esc(n.criticidade||'Média')}">${esc(rl(n.criticidade))}</span></td><td>${esc(n.responsavel||'—')}${n.area?`<div class="sub">${esc(n.area)}</div>`:''}</td><td class="nowrap num">${prazoTxt(n.prazoAdequacao,done)}</td><td class="num nowrap">${ac.length?`${open} aberta${open===1?'':'s'}<div class="sub">${ac.length} no total</div>`:'<span class="muted">—</span>'}</td></tr>`}).join('');
   const f=S.nf;
   return `<div class="head"><div><h1>Normas</h1></div>
     <div class="actions">${S.downloads&&window.XLSX?`<button class="btn" data-act="export-normas">Exportar Excel</button>`:''}${S.canWrite&&S.db?`<button class="btn" data-act="import">Importar planilha</button><button class="btn pri" data-act="new-norma">Nova norma</button>`:''}</div></div>
@@ -1285,7 +1286,7 @@ function relatorioHTML(o){const k=a=>norm(a||''),noArea=x=>!o.area||k(x)===k(o.a
   const ob=S.obrig.filter(x=>noArea(x.area)&&(!o.orgao||x.orgao===o.orgao)&&(dentro(x.proximoVencimento)||(!x.concluida&&days(x.proximoVencimento)!=null&&days(x.proximoVencimento)<0)));
   const has=x=>o.sec.has(x),T=(h,body,cls='')=>`<section class="${cls}"><h2>${h}</h2>${body}</section>`,vazio=t=>`<p class="muted">${t}</p>`;
   const nm=id=>{const n=S.normas.find(x=>x.id===id);return n?cite(n):'—'};
-  const st=s=>ns.filter(n=>(n.status||'Nova')===s).length;
+  const st=s=>ns.filter(n=>stN(n)===s).length;
   const aberta=ac.filter(a=>a.status==='Aberta'||a.status==='Em andamento').length,atr=ac.filter(a=>acaoStatus(a)==='Atrasada').length;
   const apl=ns.filter(n=>n.status==='Aplicável'||n.status==='Adequada');
   const b={np:0,ca:0,ed:0,v7:0,a30:0,a30p:0};for(const a of ac){if(a.status==='Cancelada')continue;if(a.status==='Concluída'){(a.prazo&&a.concluidaEm&&a.concluidaEm>a.prazo)?b.ca++:b.np++;continue}const d=days(a.prazo);if(d==null||d>7)b.ed++;else if(d>=0)b.v7++;else if(d>=-30)b.a30++;else b.a30p++}
@@ -1297,13 +1298,13 @@ function relatorioHTML(o){const k=a=>norm(a||''),noArea=x=>!o.area||k(x)===k(o.a
   if(has('meses'))h+=T('Normas publicadas por mês',ns.length?chartMeses(ns,mesesEntre(o.de||(ns.map(n=>n.dataPublicacao).filter(Boolean).sort()[0]),o.ate||today()),700):vazio('Nenhuma norma no período.'));
   if(has('situacao'))h+=T('Situação das normas',hbars(ST_NORMA.map(s=>({label:s,v:st(s),c:'var(--s1)'}))));
   if(has('risco'))h+=T('Normas por risco jurídico-regulatório',hbars([['Alta','var(--crit)'],['Média','var(--warn)'],['Baixa','var(--ok)']].map(([r,c])=>({label:rl(r),v:ns.filter(n=>n.criticidade===r).length,c})).concat([{label:'Sem classificação',v:ns.filter(n=>!n.criticidade).length,c:'var(--s5)'}])));
-  if(has('orgao')){const rows=ORGAOS.map(g=>{const x=ns.filter(n=>n.orgao===g);if(!x.length)return '';const c=s=>x.filter(n=>(n.status||'Nova')===s).length;return `<tr><td><b>${g}</b></td><td class="num">${x.length}</td><td class="num">${c('Nova')+c('Em análise')}</td><td class="num">${c('Aplicável')+c('Adequada')}</td><td class="num">${c('Não aplicável')}</td><td class="num">${x.filter(n=>S.acoes.some(a=>a.normaId===n.id)).length}</td></tr>`}).join('');
+  if(has('orgao')){const rows=ORGAOS.map(g=>{const x=ns.filter(n=>n.orgao===g);if(!x.length)return '';const c=s=>x.filter(n=>stN(n)===s).length;return `<tr><td><b>${g}</b></td><td class="num">${x.length}</td><td class="num">${c('Nova')+c('Em análise')}</td><td class="num">${c('Aplicável')+c('Adequada')}</td><td class="num">${c('Não aplicável')}</td><td class="num">${x.filter(n=>S.acoes.some(a=>a.normaId===n.id)).length}</td></tr>`}).join('');
     h+=T('Normas por órgão',rows?`<table><thead><tr><th>Órgão</th><th>Normas</th><th>Em triagem</th><th>Aplicáveis</th><th>Não aplicáveis</th><th>Com plano</th></tr></thead><tbody>${rows}</tbody></table>`:vazio('Nenhuma norma no período.'))}
   if(has('prazo'))h+=T('Ações por prazo',ac.length?hbars([{label:'Concluídas no prazo',v:b.np,c:'var(--ok)'},{label:'Concluídas com atraso',v:b.ca,c:'var(--warn)'},{label:'Em aberto, em dia',v:b.ed,c:'var(--s1)'},{label:'Vencem em até 7 dias',v:b.v7,c:'var(--warn)'},{label:'Atrasadas até 30 dias',v:b.a30,c:'var(--crit)'},{label:'Atrasadas há mais de 30 dias',v:b.a30p,c:'var(--crit)'}]):vazio('Nenhuma ação no período.'));
   if(has('areaNormas')||has('areaPlanos')){const pa=porArea(enc,ac,true);if(has('areaNormas'))h+=T('Normas analisadas por área',pa.tN);if(has('areaPlanos'))h+=T('Planos de ação por área',pa.tA)}
   if(has('retornos'))h+=T('Retornos das áreas',enc.length?`<table><thead><tr><th>Norma</th><th>Área</th><th>Enviada</th><th>Prazo</th><th>Situação</th><th>Aplicabilidade</th><th>Plano ou ajustes</th><th>Data</th></tr></thead><tbody>${enc.map(e=>`<tr><td>${esc(nm(e.normaId))}</td><td>${esc(e.area)}</td><td>${esc(fmtD(diaBRT(e.em)))}</td><td>${esc(fmtD(e.prazo))}</td><td>${esc(encStatus(e)[0])}</td><td>${esc(aplTxt(e))}</td><td>${esc(e.planoSugerido||e.resposta||'—')}</td><td>${e.dataSugerida?esc(fmtD(e.dataSugerida)):'—'}</td></tr>`).join('')}</tbody></table>`:vazio('Nenhum encaminhamento no período.'),'long');
   if(has('normas')){const l=[...ns].sort((a,b)=>(b.dataPublicacao||'').localeCompare(a.dataPublicacao||''));
-    h+=T(`Normas do período (${l.length})`,l.length?`<table><thead><tr><th>Publicação</th><th>Norma</th><th>Ementa</th><th>Risco</th><th>Status</th></tr></thead><tbody>${l.map(n=>`<tr><td>${esc(fmtD(n.dataPublicacao))}</td><td><b>${esc(cite(n))}</b></td><td>${esc(String(n.ementa||'').slice(0,260))}${String(n.ementa||'').length>260?'…':''}</td><td>${esc(rl(n.criticidade))}</td><td>${esc(n.status||'Nova')}</td></tr>`).join('')}</tbody></table>`:vazio('Nenhuma norma no período.'),'long')}
+    h+=T(`Normas do período (${l.length})`,l.length?`<table><thead><tr><th>Publicação</th><th>Norma</th><th>Ementa</th><th>Risco</th><th>Status</th></tr></thead><tbody>${l.map(n=>`<tr><td>${esc(fmtD(n.dataPublicacao))}</td><td><b>${esc(cite(n))}</b></td><td>${esc(String(n.ementa||'').slice(0,260))}${String(n.ementa||'').length>260?'…':''}</td><td>${esc(rl(n.criticidade))}</td><td>${esc(stN(n))}</td></tr>`).join('')}</tbody></table>`:vazio('Nenhuma norma no período.'),'long')}
   if(has('planos')){const l=ac.filter(a=>a.status!=='Cancelada').sort((a,b)=>(a.prazo||'9').localeCompare(b.prazo||'9'));
     h+=T(`Planos de ação (${l.length})`,l.length?`<table><thead><tr><th>Norma</th><th>Ação</th><th>Área</th><th>Responsável</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>${l.map(a=>`<tr><td>${esc(a.normaId?nm(a.normaId):'—')}</td><td>${esc(String(a.descricao||'').slice(0,260))}</td><td>${esc(a.area||'—')}</td><td>${esc(a.responsavel||'—')}</td><td>${esc(fmtD(a.prazo))}</td><td>${esc(acaoStatus(a))}</td></tr>`).join('')}</tbody></table>`:vazio('Nenhuma ação no período.'),'long')}
   if(has('obrig')){const l=[...ob].sort((a,b)=>(a.proximoVencimento||'9').localeCompare(b.proximoVencimento||'9'));
@@ -1612,7 +1613,7 @@ async function runImport(){const rows=(S.importRows||[]).filter(r=>!r._dup&&!r._
   catch(e){window.CN_pausa=false;S.busy=false;onWriteErr(e);if(ok)toast(ok+' normas foram importadas antes do erro.','crit');S.importRows=null;drawDlg()}}
 async function saveXlsx(rows,sheet,filename){if(!S.downloads||!window.XLSX)return;const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheet);
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});try{await S.downloads.save({filename,data:new Uint8Array(out)})}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
-function exportNormas(){const rows=filtNormas().map(n=>({'Órgão':n.orgao,'Tipo':n.tipo,'Número':n.numero,'Norma':cite(n),'Data publicação':fmtD(n.dataPublicacao),'Vigência':n.vigencia?fmtD(n.vigencia):'','Ementa':n.ementa,'Tema':n.tema||'','Status':n.status||'Nova','Risco':rl(n.criticidade),'Responsável':n.responsavel||'','Área':n.area||'','Prazo adequação':n.prazoAdequacao?fmtD(n.prazoAdequacao):'','Aplicabilidade':aplicOf(n),'Plano de ação':n.planoAcao||'','Início do plano':n.planoInicio?fmtD(n.planoInicio):'','Fim do plano':n.prazoAcordado?fmtD(n.prazoAcordado):'','Plano acordado':n.planoDescricao||'','Risco assumido por':n.riscoResponsavel||'','Justificativa do risco':n.riscoJustificativa||'','Envio ao regulador':n.envioRegulador||'','Atualizar política interna':n.atualizaPolitica||'','Ações abertas':S.acoes.filter(a=>a.normaId===n.id&&!['Concluída','Cancelada'].includes(a.status)).length,'Link':n.link||'','Observações':n.observacoes||''}));
+function exportNormas(){const rows=filtNormas().map(n=>({'Órgão':n.orgao,'Tipo':n.tipo,'Número':n.numero,'Norma':cite(n),'Data publicação':fmtD(n.dataPublicacao),'Vigência':n.vigencia?fmtD(n.vigencia):'','Ementa':n.ementa,'Tema':n.tema||'','Status':stN(n),'Risco':rl(n.criticidade),'Responsável':n.responsavel||'','Área':n.area||'','Prazo adequação':n.prazoAdequacao?fmtD(n.prazoAdequacao):'','Aplicabilidade':aplicOf(n),'Plano de ação':n.planoAcao||'','Início do plano':n.planoInicio?fmtD(n.planoInicio):'','Fim do plano':n.prazoAcordado?fmtD(n.prazoAcordado):'','Plano acordado':n.planoDescricao||'','Risco assumido por':n.riscoResponsavel||'','Justificativa do risco':n.riscoJustificativa||'','Envio ao regulador':n.envioRegulador||'','Atualizar política interna':n.atualizaPolitica||'','Ações abertas':S.acoes.filter(a=>a.normaId===n.id&&!['Concluída','Cancelada'].includes(a.status)).length,'Link':n.link||'','Observações':n.observacoes||''}));
   saveXlsx(rows,'Normas','normas-'+today()+'.xlsx')}
 function exportAcoes(){const l=filtAcoes();if(!l.length){toast('Nenhuma ação corresponde aos filtros.','crit');return}const rows=l.map(({a,st,n})=>{return{'Norma':n?cite(n):'','Órgão':n?n.orgao:'','Ação':a.descricao,'Gap':a.gap||'','Responsável':a.responsavel||'','Área':a.area||'','Prazo':a.prazo?fmtD(a.prazo):'','Status':st,'Concluída em':a.concluidaEm?fmtD(a.concluidaEm):'','Evidências':(a.evidencias||[]).map(e=>e.nome).join('; ')}});
   saveXlsx(rows,'Planos de ação','planos-de-acao-'+today()+'.xlsx')}
