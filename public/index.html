@@ -979,8 +979,28 @@ const SEL=()=>S.sel||(S.sel=new Set());
 /* ---------- Configurações (Admin): usuários, áreas e envio diário ---------- */
 function vConfig(){const t=S.cfgTab||'usuarios';
   return `<div class="head"><div><h1>Configurações</h1></div></div>
-  <nav class="abas" aria-label="Configurações">${[['usuarios','Usuários'],['areas','Áreas'],['regras','Regras de triagem'],['envio','Envio diário'],['lixeira','Lixeira'],['backup','Cópia de segurança']].map(([k,l])=>`<a href="#config" data-act="cfg-tab" data-tab="${k}"${k===t?' aria-current="page"':''}>${l}</a>`).join('')}</nav>
-  ${t==='usuarios'?vUsuarios():t==='areas'?vAreasCfg():t==='lixeira'?vLixeira():t==='regras'?vRegras():t==='backup'?vBackup():vEnvios()}`}
+  <nav class="abas" aria-label="Configurações">${[['usuarios','Usuários'],['areas','Áreas'],['regras','Regras de triagem'],['envio','Envio diário'],['lixeira','Lixeira'],['backup','Cópia de segurança'],['integracao','Integrações']].map(([k,l])=>`<a href="#config" data-act="cfg-tab" data-tab="${k}"${k===t?' aria-current="page"':''}>${l}</a>`).join('')}</nav>
+  ${t==='usuarios'?vUsuarios():t==='areas'?vAreasCfg():t==='lixeira'?vLixeira():t==='regras'?vRegras():t==='backup'?vBackup():t==='integracao'?vInteg():vEnvios()}`}
+function carregarInteg(){if(S.integCarregando)return;S.integCarregando=true;apiJson('/api/admin/integracao').then(j=>{S.integ=j;S.integErro=''}).catch(e=>{S.integErro=e.message}).finally(()=>{S.integCarregando=false;render()})}
+async function integAcao(qual){if(S.integConf!==qual){S.integConf=qual;return render()}S.integConf='';
+  try{if(qual==='gerar'){const j=await apiJson('/api/admin/integracao/gerar',{method:'POST',body:'{}'});S.integChave=j.chave;toast('Chave gerada.')}
+    else{await apiJson('/api/admin/integracao/revogar',{method:'POST',body:'{}'});S.integChave='';toast('Chave revogada. Claude e Copilot perdem o acesso.')}
+    S.integ=undefined}catch(e){toast(e.message,'crit')}render()}
+function vInteg(){if(!S.isAdmin)return '';if(S.integ===undefined&&!S.integErro)carregarInteg();
+  const i=S.integ||{},k=S.integChave,o=location.origin,dt=v=>v?esc(new Date(v).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})):'';
+  const campo=(id,rot,v)=>`<label style="display:block;margin-top:10px">${rot}<div style="display:flex;gap:8px;margin-top:4px"><input id="${id}" class="field" readonly value="${esc(v)}" style="flex:1;font-family:ui-monospace,monospace;font-size:13px"><button type="button" class="btn sm" data-act="integ-copiar" data-id="${id}">Copiar</button></div></label>`;
+  return `<div class="box"><div class="pad" style="display:flex;flex-direction:column;gap:14px;max-width:760px">
+    <div><h3 style="margin:0 0 4px">Claude e Microsoft Copilot</h3><div class="muted" style="font-size:14px">Acesso somente leitura a normas, planos de ação e obrigações.</div></div>
+    ${S.integErro?`<div class="empty">${esc(S.integErro)}</div>`:S.integ===undefined?'<div class="empty">Carregando…</div>':`<div style="font-size:14px">${i.ativa?`<b>Chave ativa</b> · termina em ${esc(i.final)} · criada em ${dt(i.criadaEm)}${i.criadaPor?' por '+esc(i.criadaPor):''} · ${i.ultimoUso?'último uso '+dt(i.ultimoUso):'ainda não usada'}`:'<b>Nenhuma chave ativa.</b>'}</div>`}
+    ${k?`<div class="panel" style="padding:14px;border:1px solid var(--accent)"><b>Copie agora: a chave não aparece de novo.</b>
+      ${campo('integClaude','Claude: URL do conector',o+'/mcp/'+k)}
+      <div class="muted" style="font-size:13px;margin-top:4px">Claude › Configurações › Conectores › Adicionar conector personalizado › cole a URL.</div>
+      ${campo('integUrl','Copilot Studio: URL do servidor MCP',o+'/mcp')}
+      ${campo('integKey','Copilot Studio: chave de API (cabeçalho Authorization)','Bearer '+k)}
+      <div class="muted" style="font-size:13px;margin-top:4px">Copilot Studio › agente › Ferramentas › Adicionar ferramenta › Model Context Protocol › autenticação por chave de API, no cabeçalho Authorization.</div></div>`:''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn${S.integConf==='gerar'?' pri':i.ativa?'':' pri'}" data-act="integ-gerar">${S.integConf==='gerar'?(i.ativa?'Confirmar: a chave atual deixa de funcionar':'Confirmar'):(i.ativa?'Gerar nova chave':'Gerar chave')}</button>
+      ${i.ativa?`<button type="button" class="btn${S.integConf==='revogar'?' pri':''}" data-act="integ-revogar">${S.integConf==='revogar'?'Confirmar revogação':'Revogar chave'}</button>`:''}</div>
+  </div></div>`}
 function vBackup(){return `<div class="box"><div class="pad" style="display:flex;flex-direction:column;gap:12px;align-items:flex-start;max-width:640px"><p style="margin:0">Arquivo com todos os dados do sistema: normas, ações, obrigações, encaminhamentos, comentários, usuários e auditoria. Senhas e arquivos das evidências não entram.</p><a class="btn pri" href="/api/admin/backup">Baixar cópia de segurança</a></div></div>`}
 // Regras de triagem: palavras-chave na ementa/tema sugerem tema, áreas e risco. Ficam em sistema/config (regrasTriagem).
 const regras=()=>(S.cfg&&Array.isArray(S.cfg.regrasTriagem))?S.cfg.regrasTriagem:[];
@@ -1644,7 +1664,10 @@ function handleAct(t,e){const act=t.dataset.act,id=t.dataset.id;
   if(act==='save-cfg')return saveCfg();
   if(act==='run-captura'){t.disabled=true;window.CN_executarCaptura().then(r=>toast(r.mensagem||'Atualização iniciada.')).catch(e=>toast(errMsg(e),'crit'));return}
   if(act==='export-planos')return exportPlanos();
-  if(act==='cfg-tab'){S.cfgTab=t.dataset.tab;if(t.dataset.tab==='lixeira')S.lix=null;if(t.dataset.tab==='regras')S.regrasEd=null;return render()}
+  if(act==='integ-gerar')return integAcao('gerar');
+  if(act==='integ-revogar')return integAcao('revogar');
+  if(act==='integ-copiar'){const c=$('#'+t.dataset.id);if(c&&navigator.clipboard)navigator.clipboard.writeText(c.value).then(()=>toast('Copiado.'),()=>{c.select();toast('Selecione e copie com Ctrl+C.','crit')});return}
+  if(act==='cfg-tab'){S.integChave='';S.integConf='';S.cfgTab=t.dataset.tab;if(t.dataset.tab==='lixeira')S.lix=null;if(t.dataset.tab==='regras')S.regrasEd=null;return render()}
   if(act==='rg-add'){(S.regrasEd=S.regrasEd||[]).push({palavras:'',tema:'',areas:[],risco:''});return render()}
   if(act==='rg-del'){S.regrasEd.splice(+t.dataset.i,1);return render()}
   if(act==='rg-save')return salvarRegras();
