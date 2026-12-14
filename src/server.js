@@ -105,6 +105,10 @@ app.get('/api/cron/email', async (req, res) => {
   catch (err) { console.error('[email]', err); res.status(err.status || 500).json({ erro: err.message }); }
 });
 
+// Integração somente leitura para Claude e Copilot (MCP), autenticada pela chave de integração
+const integracao = require('./integracao');
+app.use(integracao.router);
+
 // Link de norma vindo do e-mail: guarda por 30 min para abrir a norma depois do login
 const NORMA_ID = /^[A-Za-z0-9_.-]{1,80}$/;
 const lerCookie = (req, nome) => { const m = (req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + nome + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
@@ -357,6 +361,15 @@ app.get('/api/admin/backup', admin, async (req, res) => {
     res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename="controle-normativo-backup-${diaSP()}.json"` }).send(gz);
   } catch (e) { tratarErro(res, e); }
+});
+app.get('/api/admin/integracao', admin, async (req, res) => {
+  try { res.json(await integracao.situacao()); } catch (e) { tratarErro(res, e); }
+});
+app.post('/api/admin/integracao/gerar', admin, async (req, res) => {
+  try { res.json({ chave: await integracao.gerarChave(usuario(req)) }); } catch (e) { tratarErro(res, e); }
+});
+app.post('/api/admin/integracao/revogar', admin, async (req, res) => {
+  try { await integracao.revogarChave(usuario(req)); res.json({ ok: true }); } catch (e) { tratarErro(res, e); }
 });
 app.use('/api/admin', admin, contas.apiAdmin);
 app.get('/api/areas', async (req, res) => {
