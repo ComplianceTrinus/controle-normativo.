@@ -291,3 +291,9 @@ END $$;
 DROP TABLE IF EXISTS bkp_20261117_normas, bkp_20261117_acoes, bkp_20261117_evidencias, bkp_20261117_encaminhamentos, bkp_20261117_usuarios;
 -- Órgãos além de BACEN/CMN/CVM/ANBIMA (B3, BNDES, Receita Federal etc., como no MK Compliance): a lista válida fica na tela
 ALTER TABLE normas DROP CONSTRAINT IF EXISTS normas_orgao_check;
+-- Obrigações: campos da planilha de controle do Compliance (empresa, prazo interno e matriz de responsabilidades)
+ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS empresa text;
+ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS prazo_interno date;
+ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS consultado text;
+ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS aprovador text;
+ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS informado text;
