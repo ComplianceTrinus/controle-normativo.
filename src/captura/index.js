@@ -1,11 +1,12 @@
 'use strict';
-// Orquestra a captura diária: Banco Central, CVM e ANBIMA. Só ACRESCENTA normas novas.
+// Orquestra a captura diária: Banco Central, CVM e ANBIMA. Acrescenta normas novas e dá baixa nas revogadas do BCB.
 const { pool, q, tx } = require('../db');
 const { config } = require('../config');
 const { lerSistema, gravarSistema, registrarAuditoria } = require('../colecoes');
 const { capturarBcb } = require('./bcb');
 const { capturarCvm } = require('./cvm');
 const { capturarAnbima } = require('./anbima');
+const { baixarRevogadas } = require('./revogadas');
 const { dataSP, somarDias } = require('./util');
 
 const TRAVA = 735_001; // pg_advisory_lock: impede duas capturas ao mesmo tempo (várias instâncias)
@@ -93,7 +94,11 @@ async function executarCaptura({ origem = 'manual', log = console } = {}) {
       }, c);
     });
 
-    const resumo = { novas: novos.length, normas: novos.map(cite), fontes: fontesOk, falhas };
+    // Baixa automática das normas revogadas no Banco Central (depois de gravar as novas)
+    let revogadas = [];
+    try { revogadas = (await baixarRevogadas()).baixadas; } catch (err) { falhas.push('Revogadas BCB: ' + err.message); }
+
+    const resumo = { novas: novos.length, normas: novos.map(cite), revogadas: revogadas.length, fontes: fontesOk, falhas };
     log.log('[captura]', JSON.stringify(resumo));
     return resumo;
   } finally {
