@@ -91,7 +91,7 @@ router.get('/auth/callback', async (req, res, next) => {
     const perfil = perfilDasClaims(c);
     if (!perfil) {
       return res.status(403).send(paginaAviso('Acesso não liberado',
-        'Seu usuário ainda não tem perfil no Controle Normativo. Peça ao administrador para incluir você como Admin, Analista ou Leitura.'));
+        'Seu usuário ainda não tem perfil no Regulatório Trinus. Peça ao administrador para incluir você como Admin, Analista ou Leitura.'));
     }
     const usuario = { id: c.oid || c.sub, nome: c.name || c.preferred_username || 'Usuário', email: c.preferred_username || c.email || null, perfil };
     await registrarUsuario(usuario);
@@ -109,7 +109,7 @@ router.get('/auth/logout', (req, res) => {
   });
 });
 
-router.get('/saiu', (req, res) => res.send(paginaAviso('Você saiu do Controle Normativo', '<a href="/auth/login">Entrar novamente</a>', true)));
+router.get('/saiu', (req, res) => res.send(paginaAviso('Você saiu do Regulatório Trinus', '<a href="/auth/login">Entrar novamente</a>', true)));
 
 function exigirLogin(req, res, next) {
   if (req.session && req.session.usuario) return next();
@@ -126,7 +126,7 @@ const exigirPerfil = (...perfis) => (req, res, next) => {
 function paginaAviso(titulo, msg, html = false) {
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(titulo)} · Controle Normativo</title>
+<title>${esc(titulo)} · Regulatório Trinus</title>
 <body style="font:16px/1.5 system-ui,sans-serif;background:#F2F4F3;color:#14201C;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px">
 <div style="max-width:440px;background:#fff;border:1px solid #D3DBD8;border-radius:10px;padding:24px"><h1 style="font-size:20px;margin:0 0 8px">${esc(titulo)}</h1><p style="margin:0">${html ? msg : esc(msg)}</p></div></body></html>`;
 }
