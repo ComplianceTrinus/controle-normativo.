@@ -58,8 +58,11 @@ async function situacao() {
 // ---- Consultas ----
 const SIGLA = { BACEN: 'BCB' };
 const cite = n => `${n.tipo} ${SIGLA[n.orgao] || n.orgao} nº ${n.numero}`;
-const situacaoNorma = n => (n.status || 'Nova') === 'Nova' && n.data_publicacao && n.data_publicacao < ACERVO_ATE ? 'Acervo' : (n.status || 'Nova');
-const SQL_SIT = `CASE WHEN status = 'Nova' AND data_publicacao < '${ACERVO_ATE}' THEN 'Acervo' ELSE status END`;
+const temSug = n => !!n.sugestao_ia && n.sugestao_ia.includes('"aplicabilidade":"');
+const situacaoNorma = n => (n.status || 'Nova') === 'Nova' && n.data_publicacao && n.data_publicacao < ACERVO_ATE ? 'Acervo'
+  : ['Nova', 'Em análise'].includes(n.status || 'Nova') && temSug(n) ? 'Pré-análise' : (n.status || 'Nova');
+const SQL_SIT = `CASE WHEN status = 'Nova' AND data_publicacao < '${ACERVO_ATE}' THEN 'Acervo'
+  WHEN status IN ('Nova','Em análise') AND coalesce(sugestao_ia,'') LIKE '%"aplicabilidade":"%' THEN 'Pré-análise' ELSE status END`;
 const limiteDe = (v, pad, max) => Math.max(1, Math.min(max, parseInt(v, 10) || pad));
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
 const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -92,7 +95,7 @@ async function resumo() {
     normas_publicadas_ultimos_7_dias: rec.rows[0].n,
     planos_de_acao: ac.rows[0],
     obrigacoes: ob.rows[0],
-    observacao: 'Acervo = normas publicadas antes de 2025 que não foram analisadas; não contam como novas.',
+    observacao: 'Acervo = normas publicadas antes de 2025 que não foram analisadas; Pré-análise = já têm sugestão do agente aguardando o analista (as do Acervo com sugestão continuam contadas no Acervo).',
   };
 }
 
@@ -245,7 +248,9 @@ async function contextoClassificacao() {
 }
 
 async function normasParaTriagem(a) {
-  const w = [`excluido_em IS NULL`, `(status = 'Em análise' OR (status = 'Nova' AND (data_publicacao IS NULL OR data_publicacao >= '${ACERVO_ATE}')))`], p = [];
+  const w = [`excluido_em IS NULL`, a.incluir_acervo ? `status IN ('Nova','Em análise')`
+    : `(status = 'Em análise' OR (status = 'Nova' AND (data_publicacao IS NULL OR data_publicacao >= '${ACERVO_ATE}')))`], p = [];
+  if (!a.incluir_pre_analisadas) w.push(`coalesce(sugestao_ia,'') NOT LIKE '%"aplicabilidade":"%'`);
   if (a.orgao) { p.push(String(a.orgao) === 'BCB' ? 'BACEN' : String(a.orgao)); w.push(`upper(orgao) = upper($${p.length})`); }
   if (a.somente_novas) w.push(`status = 'Nova'`);
   const lim = limiteDe(a.limite, 15, 50);
@@ -255,6 +260,7 @@ async function normasParaTriagem(a) {
   ]);
   return {
     total_pendente: r.rows[0] ? r.rows[0]._total : 0,
+    observacao: 'Só vêm normas ainda sem sugestão: depois de registrar_sugestao, a norma vai para Pré-análise e sai desta lista.',
     normas: r.rows.map(n => ({ ...normaCurta(n), ementa: n.ementa, tema: n.tema || null, link: n.link || null, sugestao_pelas_regras: sugestaoRegras(n, regras) })),
   };
 }
@@ -309,11 +315,11 @@ async function registrarSugestao(a) {
   };
   await q('UPDATE normas SET sugestao_ia = $2, atualizado_em = now() WHERE id = $1', [r.rows[0].id, JSON.stringify(sug)]);
   await registrarAuditoria({ acao: 'Sugeriu', tipo: 'Norma', ref: cite(r.rows[0]), detalhe: `${sug.fonte}: ${ap}${sug.risco ? ', risco ' + sug.risco : ''}` }, null);
-  return { ok: true, norma: cite(r.rows[0]), mensagem: 'Sugestão registrada. Ela aparece na ficha da norma no Regulatório Trinus para o Compliance revisar e aplicar.' };
+  return { ok: true, norma: cite(r.rows[0]), mensagem: 'Sugestão registrada. A norma fica em Pré-análise (ou continua no Acervo, se for anterior a 2025) até o analista revisar e aplicar.' };
 }
 
 // ---- Ferramentas MCP ----
-const SITUACOES = ['Nova', 'Em análise', 'Aplicável', 'Não aplicável', 'Adequada', 'Revogada', 'Acervo'];
+const SITUACOES = ['Nova', 'Pré-análise', 'Em análise', 'Aplicável', 'Não aplicável', 'Adequada', 'Revogada', 'Acervo'];
 const LEITURA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const FERRAMENTAS = [
   {
@@ -388,12 +394,14 @@ const FERRAMENTAS = [
   },
   {
     name: 'normas_para_triagem', title: 'Normas pendentes de análise',
-    description: 'Normas novas (publicadas a partir de 2025) e em análise, com ementa completa e a sugestão das regras de triagem. Use para escolher o que analisar.',
+    description: 'Normas novas (publicadas a partir de 2025) e em análise que ainda não têm sugestão, com ementa completa e a sugestão das regras de triagem. Para classificar todas, chame em lotes: analise e registre cada uma; a lista diminui até zerar (total_pendente).',
     inputSchema: {
       type: 'object',
       properties: {
         orgao: { type: 'string', description: 'BACEN, CMN, CVM, ANBIMA…' },
         somente_novas: { type: 'boolean', description: 'true = só as que ainda não começaram a ser analisadas' },
+        incluir_acervo: { type: 'boolean', description: 'true = inclui as normas do Acervo (anteriores a 2025)' },
+        incluir_pre_analisadas: { type: 'boolean', description: 'true = inclui as que já têm sugestão (Pré-análise)' },
         limite: { type: 'integer', description: 'Padrão 15, até 50' },
       },
     },
