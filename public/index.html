@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <script src="/vendor/xlsx.full.min.js"></script>
-<script src="/js/api.js?v=20261118a"></script>
+<script src="/js/api.js?v=20261214a"></script>
 <style>
 /* Layout: padrão trinus.co — trilho lateral azul com logo e menu, área clara com cards brancos e tabelas */
 :root{
@@ -1439,7 +1439,7 @@ function dEnvio(d){const o=S.obrig.find(x=>x.id===d.id)||{};const n=PERIOD[o.per
 
 function dImport(){const rows=S.importRows;
   let prev='';if(rows){const nw=rows.filter(r=>!r._dup&&!r._err&&!r._upd),up=rows.filter(r=>r._upd).length,dup=rows.filter(r=>r._dup).length,er=rows.filter(r=>r._err).length;
-    prev=`<div style="font-size:14px"><b>${nw.length}</b> normas novas para importar${up?` · <b>${up}</b> já cadastradas e ainda sem análise (recebem a análise do MK)`:''}${dup?` · ${dup} já cadastradas (ignoradas)`:''}${er?` · <span class="late-txt">${er} com erro</span>`:''}</div>
+    prev=`<div style="font-size:14px"><b>${nw.length}</b> normas novas para importar${up?` · <b>${up}</b> já cadastradas (a análise do MK substitui a do sistema)`:''}${dup?` · ${dup} já cadastradas (ignoradas)`:''}${er?` · <span class="late-txt">${er} com erro</span>`:''}</div>
     <div class="prev"><table class="tbl"><thead><tr><th></th><th>Norma</th><th>Publicação</th><th>Ementa</th><th>Status</th></tr></thead><tbody>${rows.slice(0,60).map(r=>`<tr style="cursor:default"><td>${r._err?pill('Erro','crit'):r._upd?pill('Atualiza','info'):r._dup?pill('Já existe','mute'):pill('Nova','ok')}</td><td class="nowrap">${og(r.orgao)} ${esc(cite(r))}</td><td class="num nowrap">${esc(fmtD(r.dataPublicacao))}</td><td><div class="clip">${esc(r._err||r.ementa)}</div></td><td>${esc(r.status)}</td></tr>`).join('')}</tbody></table></div>`}
   const mk=S.impModo==='mk';
   return `<form class="dlg" data-form="import"><header><div class="t"><h2>Importar planilha de normas</h2><span class="muted">${mk?'Exportação do MK Compliance (.xlsx)':'Excel (.xlsx) ou CSV, uma norma por linha'}</span></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
@@ -1577,7 +1577,7 @@ async function readImportMk(file){try{const wb=XLSX.read(await file.arrayBuffer(
   S.importRows=[...grupos.values()].map(g=>{const n=mkNorma(g);
     if(!n.orgao)n._err='Órgão não informado';else if(!n.numero)n._err='Número não informado';else if(!n.ementa)n._err='Ementa não informada';
     n.chave=chave(n);if(n._err)return n;if(seen.has(n.chave)){n._dup=true;return n}seen.add(n.chave);
-    const ex=porChave.get(n.chave);if(ex){const vazia=(ex.status||'Nova')==='Nova'&&!ex.aplicabilidade&&!ex.observacoes;if(vazia&&n.status!=='Nova')n._upd=ex.id;else n._dup=true}
+    const ex=porChave.get(n.chave);if(ex){if(n.status!=='Nova'||n.aplicabilidade||n.observacoes||n.area)n._upd=ex.id;else n._dup=true}
     return n});
   drawDlg()}catch(e){toast('Não foi possível ler o arquivo. Confira se é a planilha exportada do MK em .xlsx.','crit')}}
 async function readImport(file){if(S.impModo==='mk')return readImportMk(file);try{const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];const raw=XLSX.utils.sheet_to_json(ws,{defval:'',raw:true});
@@ -1590,25 +1590,26 @@ async function readImport(file){if(S.impModo==='mk')return readImportMk(file);tr
   drawDlg()}catch(e){toast('Não foi possível ler o arquivo. Confira se é um .xlsx ou .csv válido.','crit')}}
 /* Importação: grava várias linhas ao mesmo tempo e recarrega as listas uma vez só, no fim
    (antes, cada linha recarregava a lista inteira de normas, o que travava planilhas grandes) */
-async function runImport(){const rows=(S.importRows||[]).filter(r=>!r._dup&&!r._err);if(!rows.length||S.busy)return;S.busy=true;drawDlg();
+async function runImport(){const rows=(S.importRows||[]).filter(r=>!r._dup&&!r._err);if(!rows.length||S.busy)return;S.busy=true;window.CN_pausa=true;drawDlg();
   let ok=0,rep=0;const falhas=[],fila=rows.slice();
   const novoId=()=>(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(16)+Math.random().toString(16).slice(2)).replace(/-/g,'');
-  const prog=()=>{const b=document.querySelector('[data-form=import] button[type=submit]');if(b)b.textContent=`Importando… ${ok+atu+rep+falhas.length} de ${rows.length}`};
+  let ultProg=0;const prog=()=>{const t=Date.now();if(t-ultProg<400)return;ultProg=t;const b=document.querySelector('[data-form=import] button[type=submit]');if(b)b.textContent=`Importando… ${ok+atu+rep+falhas.length} de ${rows.length}`};
   const origem=S.impModo==='mk'?'Importação do MK Compliance':'Importação de planilha';let atu=0;
   const um=async r=>{const{_dup,_err,_upd,...data}=r;if(data.status!=='Nova')data.triadaEm=today();if(DECIDIDO.includes(data.status))data.analisadaEm=today();
     try{if(_upd){const ex=S.normas.find(x=>x.id===_upd)||{},campos={};
+        if((ex.status&&ex.status!=='Nova')||ex.aplicabilidade||ex.observacoes){const h=histOf(ex);h.push({em:new Date().toISOString(),por:(S.me&&S.me.name)||'',motivo:'Importação do MK Compliance',resultado:'Substituída pela análise do MK',status:ex.status||'',aplicabilidade:aplicOf(ex),planoAcao:ex.planoAcao||'',prazoAcordado:ex.prazoAcordado||'',planoDescricao:ex.planoDescricao||'',riscoResponsavel:ex.riscoResponsavel||'',criticidade:ex.criticidade||'',observacoes:ex.observacoes||''});campos.historicoAnalises=JSON.stringify(h.slice(-30))}
         for(const k of ['status','aplicabilidade','criticidade','area','envioRegulador','atualizaPolitica','planoAcao','planoDescricao','prazoAcordado','responsavel','observacoes','triadaEm','analisadaEm','vigencia','link'])if(data[k]&&!(['vigencia','link'].includes(k)&&ex[k]))campos[k]=data[k];
         await apiJson('/api/c/normas/'+encodeURIComponent(_upd),{method:'PATCH',body:JSON.stringify(campos)});atu++;prog();return}
       await apiJson('/api/c/normas/'+novoId(),{method:'PUT',body:JSON.stringify({...data,origem})});ok++}
     catch(e){if(/já existe/i.test(e.message))rep++;else falhas.push(cite(data)+': '+e.message)}
     prog()};
   const trabalhador=async()=>{while(fila.length&&falhas.length<20)await um(fila.shift())};
-  try{await Promise.all(Array.from({length:6},trabalhador));
+  try{await Promise.all(Array.from({length:6},trabalhador));window.CN_pausa=false;
     if(ok||atu)await log('Importou','Norma',ok+' normas',origem+(atu?` · ${atu} já cadastradas receberam a análise`:'')+(rep?` · ${rep} já estavam cadastradas`:''));
     if(window.CN_atualizar)await window.CN_atualizar();S.busy=false;
     if(falhas.length){toast(`${ok} normas importadas; ${falhas.length} com erro (ex.: ${falhas[0]}). Escolha o arquivo de novo para importar o que faltou: o que já entrou é ignorado.`,'crit');S.importRows=null;drawDlg()}
     else{toast(ok+' normas importadas.'+(atu?` ${atu} receberam a análise do MK.`:'')+(rep?` ${rep} já estavam cadastradas.`:''));closeDlg()}}
-  catch(e){S.busy=false;onWriteErr(e);if(ok)toast(ok+' normas foram importadas antes do erro.','crit');S.importRows=null;drawDlg()}}
+  catch(e){window.CN_pausa=false;S.busy=false;onWriteErr(e);if(ok)toast(ok+' normas foram importadas antes do erro.','crit');S.importRows=null;drawDlg()}}
 async function saveXlsx(rows,sheet,filename){if(!S.downloads||!window.XLSX)return;const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheet);
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});try{await S.downloads.save({filename,data:new Uint8Array(out)})}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
 function exportNormas(){const rows=filtNormas().map(n=>({'Órgão':n.orgao,'Tipo':n.tipo,'Número':n.numero,'Norma':cite(n),'Data publicação':fmtD(n.dataPublicacao),'Vigência':n.vigencia?fmtD(n.vigencia):'','Ementa':n.ementa,'Tema':n.tema||'','Status':n.status||'Nova','Risco':rl(n.criticidade),'Responsável':n.responsavel||'','Área':n.area||'','Prazo adequação':n.prazoAdequacao?fmtD(n.prazoAdequacao):'','Aplicabilidade':aplicOf(n),'Plano de ação':n.planoAcao||'','Início do plano':n.planoInicio?fmtD(n.planoInicio):'','Fim do plano':n.prazoAcordado?fmtD(n.prazoAcordado):'','Plano acordado':n.planoDescricao||'','Risco assumido por':n.riscoResponsavel||'','Justificativa do risco':n.riscoJustificativa||'','Envio ao regulador':n.envioRegulador||'','Atualizar política interna':n.atualizaPolitica||'','Ações abertas':S.acoes.filter(a=>a.normaId===n.id&&!['Concluída','Cancelada'].includes(a.status)).length,'Link':n.link||'','Observações':n.observacoes||''}));
