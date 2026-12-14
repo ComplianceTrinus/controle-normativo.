@@ -47,9 +47,10 @@ const COLECOES = {
     campos: {
       titulo: 'titulo', orgao: 'orgao', periodicidade: 'periodicidade', proximoVencimento: 'proximo_vencimento',
       canal: 'canal', normaId: 'norma_id', responsavel: 'responsavel', area: 'area', descricao: 'descricao',
-      ultimoEnvio: 'ultimo_envio', concluida: 'concluida', ...CARIMBO,
+      ultimoEnvio: 'ultimo_envio', concluida: 'concluida', empresa: 'empresa', prazoInterno: 'prazo_interno',
+      consultado: 'consultado', aprovador: 'aprovador', informado: 'informado', ...CARIMBO,
     },
-    datas: ['proximoVencimento', 'ultimoEnvio'],
+    datas: ['proximoVencimento', 'ultimoEnvio', 'prazoInterno'],
     referencias: ['normaId'],
     obrigatorios: ['titulo', 'orgao', 'periodicidade'],
     listar: `SELECT o.*, COALESCE(
