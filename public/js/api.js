@@ -56,7 +56,7 @@
   var versoes = null, vigia = null, conferindo = false;
   // ja: grupos que acabaram de ser recarregados (depois de uma gravação desta página)
   async function conferirVersoes(ja) {
-    if (document.hidden || conferindo) return;
+    if (document.hidden || conferindo || window.CN_pausa) return; // CN_pausa: importação em andamento
     conferindo = true;
     try {
       var v = await chamar('GET', '/api/versoes');
