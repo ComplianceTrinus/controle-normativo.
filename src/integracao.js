@@ -438,7 +438,7 @@ function chaveDe(req) {
   if (req.params.chave) return req.params.chave;
   const a = req.get('authorization') || '';
   if (/^Bearer\s+/i.test(a)) return a.replace(/^Bearer\s+/i, '').trim();
-  return (req.get('x-api-key') || '').trim();
+  return (req.get('x-api-key') || req.query.chave || '').toString().replace(/^Bearer\s+/i, '').trim();
 }
 
 const router = express.Router();
