@@ -13,7 +13,7 @@ class ErroEmail extends Error {
 
 const cfg = () => ({
   chave: (process.env.RESEND_API_KEY || '').trim(),
-  remetente: process.env.EMAIL_REMETENTE || 'Controle Normativo <onboarding@resend.dev>',
+  remetente: process.env.EMAIL_REMETENTE || 'Regulatório Trinus <onboarding@resend.dev>',
 });
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,7 +60,7 @@ function montar(normas, { teste = false, hoje = diaBR(), per = periodo(hoje), av
   let html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#F5F5F5;font-family:'Plus Jakarta Sans',Segoe UI,Arial,sans-serif;color:#191A1C">
 <div style="max-width:680px;margin:0 auto;padding:24px 16px">
 <div style="background:#2E4CFF;color:#fff;border-radius:16px 16px 0 0;padding:22px 24px">
-<div style="font-size:13px;opacity:.85">Trinus · Controle Normativo</div>
+<div style="font-size:13px;opacity:.85">Regulatório Trinus</div>
 <div style="font-size:24px;font-weight:800;letter-spacing:-.02em;margin-top:4px">${esc(titulo)}</div>
 <div style="font-size:14px;opacity:.9;margin-top:4px">${esc(sub)}</div></div>
 <div style="background:#fff;border-radius:0 0 16px 16px;padding:8px 24px 24px">${aviso ? `<p style="font-size:13px;color:#94600A;background:#F7EBD3;border-radius:8px;padding:8px 12px;margin:16px 0 0">${esc(aviso)}</p>` : ''}`;
@@ -152,13 +152,13 @@ async function enviarResumo({ origem = 'agendado', teste = false, usuarioId = nu
 async function enviarCodigoLogin(para, codigo, minutos) {
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#F5F5F5;font-family:'Plus Jakarta Sans',Segoe UI,Arial,sans-serif;color:#191A1C">
 <div style="max-width:520px;margin:0 auto;padding:24px 16px"><div style="background:#fff;border-radius:12px;padding:24px;border-top:6px solid #1D4ED8">
-<div style="font-size:13px;color:#5B6272">Trinus · Controle Normativo</div>
+<div style="font-size:13px;color:#5B6272">Regulatório Trinus</div>
 <p style="font-size:16px">Seu código de acesso é:</p>
 <div style="font-size:32px;font-weight:700;letter-spacing:8px;color:#1E3A8A">${esc(codigo)}</div>
 <p style="font-size:14px;color:#5B6272">Ele vale por ${Number(minutos)} minutos. Se você não tentou entrar no sistema, ignore este e-mail e avise o administrador.</p>
 </div></div></body></html>`;
-  const texto = `Seu código de acesso ao Controle Normativo: ${codigo}\nVale por ${Number(minutos)} minutos. Se você não tentou entrar, ignore e avise o administrador.\n`;
-  return enviarResend([para], { assunto: 'Seu código de acesso ao Controle Normativo', html, texto }, { delegar: false });
+  const texto = `Seu código de acesso ao Regulatório Trinus: ${codigo}\nVale por ${Number(minutos)} minutos. Se você não tentou entrar, ignore e avise o administrador.\n`;
+  return enviarResend([para], { assunto: 'Seu código de acesso ao Regulatório Trinus', html, texto }, { delegar: false });
 }
 
 // Aviso de norma encaminhada pelo Compliance para uma ou mais áreas (um e-mail por pessoa)
@@ -168,7 +168,7 @@ async function enviarEncaminhamento(para, { norma, areas, mensagem, por, prazo }
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#F5F5F5;font-family:'Plus Jakarta Sans',Segoe UI,Arial,sans-serif;color:#191A1C">
 <div style="max-width:620px;margin:0 auto;padding:24px 16px">
 <div style="background:#2E4CFF;color:#fff;border-radius:16px 16px 0 0;padding:22px 24px">
-<div style="font-size:13px;opacity:.85">Trinus · Controle Normativo</div>
+<div style="font-size:13px;opacity:.85">Regulatório Trinus</div>
 <div style="font-size:22px;font-weight:800;letter-spacing:-.02em;margin-top:4px">Nova norma para a sua área</div>
 <div style="font-size:14px;opacity:.9;margin-top:4px">${esc(areas.join(', '))}</div></div>
 <div style="background:#fff;border-radius:0 0 16px 16px;padding:20px 24px 24px">
@@ -177,7 +177,7 @@ async function enviarEncaminhamento(para, { norma, areas, mensagem, por, prazo }
 ${prazo ? `<div style="font-size:14px;margin-bottom:12px"><b>Prazo para avaliar e retornar:</b> ${esc(br(prazo))} (10 dias corridos)</div>` : ''}
 ${mensagem ? `<div style="background:#E9EDFF;border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.5;margin-bottom:12px"><b>Orientação do Compliance${por ? ' (' + esc(por) + ')' : ''}:</b><br>${esc(mensagem).replace(/\n/g, '<br>')}</div>` : ''}
 ${norma.link ? `<p style="margin:0 0 16px"><a href="${esc(norma.link)}" style="color:#2E4CFF;font-weight:600;font-size:14px">Abrir a norma no site oficial (texto e PDF)</a></p>` : ''}
-<a href="${esc(link)}" style="background:#2E4CFF;color:#fff;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:600;display:inline-block">Abrir no Controle Normativo</a>
+<a href="${esc(link)}" style="background:#2E4CFF;color:#fff;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:600;display:inline-block">Abrir no Regulatório Trinus</a>
 </div></div></body></html>`;
   const texto = `Nova norma para a sua área (${areas.join(', ')})\n\n${cite(norma)}\n${norma.ementa}\n${prazo ? '\nPrazo para avaliar e retornar: ' + br(prazo) + ' (10 dias corridos)\n' : ''}${mensagem ? '\nOrientação do Compliance: ' + mensagem + '\n' : ''}${norma.link ? '\nTexto oficial: ' + norma.link + '\n' : ''}\nAbrir no sistema: ${link}\n`;
   const ok = [], falhas = [];
@@ -189,12 +189,12 @@ ${norma.link ? `<p style="margin:0 0 16px"><a href="${esc(norma.link)}" style="c
 }
 
 // Aviso simples no padrão visual do sistema (retorno de área, falha de captura...)
-async function enviarAviso(para, { assunto, titulo, subtitulo = '', linhas = [], link = '', botao = 'Abrir no Controle Normativo' }) {
+async function enviarAviso(para, { assunto, titulo, subtitulo = '', linhas = [], link = '', botao = 'Abrir no Regulatório Trinus' }) {
   if (!para.length) return { ok: [], falhas: [] };
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#F5F5F5;font-family:'Plus Jakarta Sans',Segoe UI,Arial,sans-serif;color:#191A1C">
 <div style="max-width:620px;margin:0 auto;padding:24px 16px">
 <div style="background:#2E4CFF;color:#fff;border-radius:16px 16px 0 0;padding:22px 24px">
-<div style="font-size:13px;opacity:.85">Trinus · Controle Normativo</div>
+<div style="font-size:13px;opacity:.85">Regulatório Trinus</div>
 <div style="font-size:22px;font-weight:800;letter-spacing:-.02em;margin-top:4px">${esc(titulo)}</div>
 ${subtitulo ? `<div style="font-size:14px;opacity:.9;margin-top:4px">${esc(subtitulo)}</div>` : ''}</div>
 <div style="background:#fff;border-radius:0 0 16px 16px;padding:20px 24px 24px">
