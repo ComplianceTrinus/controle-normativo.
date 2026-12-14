@@ -633,7 +633,7 @@ const stPill=s=>pill(s||'Nova',ST_COLOR[s]||'info');
 const opts=(arr,sel,blank)=>(blank!=null?`<option value="">${esc(blank)}</option>`:'')+arr.map(v=>`<option${v===sel?' selected':''}>${esc(v)}</option>`).join('');
 function acaoStatus(a){if(a.status==='Concluída'||a.status==='Cancelada')return a.status;const d=days(a.prazo);if(d!=null&&d<0)return 'Atrasada';return a.status||'Aberta'}
 const AC_COLOR={'Aberta':'info','Em andamento':'warn','Concluída':'ok','Cancelada':'mute','Atrasada':'crit'};
-function obStatus(o){if(o.concluida)return['Cumprida','ok'];const d=days(o.proximoVencimento);if(d==null)return['Sem data','mute'];if(d<0)return['Atrasada','crit'];if(d===0)return['Vence hoje','warn'];if(d<=7)return[`Vence em ${d}d`,'warn'];return['Em dia','ok']}
+function obStatus(o){if(o.concluida)return[o.ultimoEnvio&&o.proximoVencimento&&o.ultimoEnvio>o.proximoVencimento?'Concluída com atraso':'Concluída','ok'];const d=days(o.proximoVencimento);if(d==null)return['Sem data','mute'];if(d<0)return['Atrasada','crit'];if(d===0)return['Vence hoje','warn'];const di=days(o.prazoInterno);if(di!=null&&di<0)return['Prazo interno vencido','warn'];if(d<=7)return[`Vence em ${d}d`,'warn'];return['Em dia','ok']}
 function prazoTxt(s,done){if(!s)return '<span class="muted">—</span>';const d=days(s);if(done||d==null)return esc(fmtD(s));
   if(d<0)return `<span class="late-txt">${esc(fmtD(s))}</span><div class="sub">${-d} dia${d===-1?'':'s'} de atraso</div>`;
   if(d<=15)return `<span class="soon-txt">${esc(fmtD(s))}</span><div class="sub">${d===0?'hoje':'em '+d+' dia'+(d===1?'':'s')}</div>`;
@@ -1238,7 +1238,7 @@ function vObrig(){
   const groups=[];for(const o of list){const d=pISO(o.proximoVencimento);const k=o.concluida?'Cumpridas (eventuais)':d?(days(o.proximoVencimento)<0?'Atrasadas':MESES[d.getMonth()]+' de '+d.getFullYear()):'Sem data';let g=groups.find(g=>g.k===k);if(!g){g={k,items:[]};groups.push(g)}g.items.push(o)}
   const item=o=>{const d=pISO(o.proximoVencimento);const[st,c]=obStatus(o);const n=S.normas.find(x=>x.id===o.normaId);
     return `<div class="ob ${c==='crit'?'late':''}"><div class="day">${d?`<b>${pad(d.getDate())}</b><small>${MESES[d.getMonth()].slice(0,3)}</small>`:'<small>—</small>'}</div>
-    <div class="info"><b>${esc(o.titulo)}</b><div class="meta">${og(o.orgao)}<span>${esc(o.periodicidade||'—')}</span>${o.canal?`<span>${esc(o.canal)}</span>`:''}${o.responsavel?`<span>${esc(o.responsavel)}</span>`:''}${n?`<span>${esc(cite(n))}</span>`:''}${o.ultimoEnvio?`<span>Último envio ${esc(fmtD(o.ultimoEnvio))}</span>`:''}</div></div>
+    <div class="info"><b>${esc(o.titulo)}</b><div class="meta">${og(o.orgao)}${o.empresa?`<span><b>${esc(o.empresa)}</b></span>`:''}<span>${esc(o.periodicidade||'—')}</span>${o.prazoInterno?`<span>Prazo interno ${esc(fmtD(o.prazoInterno))}</span>`:''}${o.canal?`<span>${esc(o.canal)}</span>`:''}${o.responsavel?`<span>${esc(o.responsavel)}</span>`:''}${n?`<span>${esc(cite(n))}</span>`:''}${o.ultimoEnvio?`<span>Último envio ${esc(fmtD(o.ultimoEnvio))}</span>`:''}</div></div>
     <div class="btns">${pill(st,c)}${S.canWrite&&!o.concluida?`<button class="btn sm pri" data-act="envio" data-id="${esc(o.id)}">Registrar envio</button>`:''}<button class="btn sm" data-act="open-obrig" data-id="${esc(o.id)}">${S.canWrite?'Editar':'Detalhes'}</button></div></div>`};
   return `<div class="head"><div><h1>Obrigações regulatórias</h1></div>
     <div class="actions">${S.canWrite&&S.db?`<button class="btn pri" data-act="new-obrig">Nova obrigação</button>`:''}</div></div>
@@ -1420,20 +1420,22 @@ function dObrig(d){const o=d.id?S.obrig.find(x=>x.id===d.id)||{}:{orgao:'BACEN',
   return `<form class="dlg" data-form="obrig"><header><div class="t"><h2>${d.id?esc(o.titulo):'Nova obrigação regulatória'}</h2></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
   <div class="content"><div class="form"><fieldset ${ro()?'disabled':''}>
     <label>Obrigação<input id="oTit" value="${esc(o.titulo)}" required placeholder="ex.: Relatório anual de conformidade"></label>
-    <div class="g3"><label>Órgão<select id="oOrg">${opts(ORGAOS,o.orgao)}</select></label><label>Periodicidade<select id="oPer">${opts(Object.keys(PERIOD),o.periodicidade)}</select></label><label>Próximo vencimento<input type="date" id="oVenc" value="${esc(o.proximoVencimento)}" required></label></div>
-    <div class="g2"><label>Canal de envio<input id="oCanal" value="${esc(o.canal)}" placeholder="ex.: STA, sistema CVMWeb, e-mail"></label><label>Norma de origem<select id="oNorma"><option value="">Nenhuma</option>${ns.map(n=>`<option value="${esc(n.id)}"${n.id===o.normaId?' selected':''}>${esc(cite(n))}</option>`).join('')}</select></label></div>
-    <div class="g2"><label>Responsável<input id="oResp" value="${esc(o.responsavel)}"></label><label>Área${areaSel('oArea',o.area)}</label></div>
-    <label>Descrição e procedimento<textarea id="oDesc" rows="4" placeholder="O que enviar, de onde vêm os dados, quem aprova">${esc(o.descricao)}</textarea></label>
+    <div class="g3"><label>Empresa<input id="oEmp" list="oEmpL" value="${esc(o.empresa)}"><datalist id="oEmpL">${[...new Set(S.obrig.map(x=>x.empresa).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label><label>Órgão<select id="oOrg">${opts(ORGAOS,o.orgao)}</select></label><label>Periodicidade<select id="oPer">${opts(Object.keys(PERIOD),o.periodicidade)}</select></label></div>
+    <div class="g2"><label>Prazo legal<input type="date" id="oVenc" value="${esc(o.proximoVencimento)}" required></label><label>Prazo interno<input type="date" id="oPInt" value="${esc(o.prazoInterno)}"></label></div>
+    <div class="g2"><label>Comentário<input id="oCanal" value="${esc(o.canal)}" placeholder="ex.: Envio via SISCOAF"></label><label>Norma de origem<select id="oNorma"><option value="">Nenhuma</option>${ns.map(n=>`<option value="${esc(n.id)}"${n.id===o.normaId?' selected':''}>${esc(cite(n))}</option>`).join('')}</select></label></div>
+    <div class="g2"><label>Responsável interno<input id="oResp" value="${esc(o.responsavel)}"></label><label>Responsável área${areaSel('oArea',o.area)}</label></div>
+    <div class="g3"><label>Consultado<input id="oCons" value="${esc(o.consultado)}"></label><label>Aprovador<input id="oAprov" value="${esc(o.aprovador)}"></label><label>Informado<input id="oInf" value="${esc(o.informado)}"></label></div>
+    <label>Observações<textarea id="oDesc" rows="4">${esc(o.descricao)}</textarea></label>
   </fieldset></div>
   <div class="side-col"><div class="box"><header><h3>Histórico de envios</h3></header><ul class="hist" id="obHist">${obHist(o)}</ul></div>${d.id?facts(o):''}</div></div>
   <footer>${d.id?delBtn('obrig'):'<span></span>'}<div class="r"><button type="button" class="btn" data-act="close">${ro()?'Fechar':'Cancelar'}</button>${ro()?'':`<button class="btn pri" type="submit">Salvar obrigação</button>`}</div></footer></form>`}
 function obHist(o){const h=(o&&o.historico)||[];if(!h.length)return `<li class="muted">Nenhum envio registrado.</li>`;ensureNames(h.map(x=>x.por));
-  return h.map(x=>`<li><b class="num">${esc(fmtD(x.data))}</b> · venc. ${esc(fmtD(x.vencimento))}<div class="muted" style="font-size:12px">${esc(nameOf(x.por))}${x.obs?' · '+esc(x.obs):''}</div></li>`).join('')}
+  return h.map(x=>`<li><b class="num">${esc(fmtD(x.data))}</b> · prazo ${esc(fmtD(x.vencimento))}${x.vencimento&&x.data>x.vencimento?' · <span class="late-txt">concluída com atraso</span>':''}<div class="muted" style="font-size:12px">${esc(nameOf(x.por))}${x.obs?' · '+esc(x.obs):''}</div></li>`).join('')}
 
 function dEnvio(d){const o=S.obrig.find(x=>x.id===d.id)||{};const n=PERIOD[o.periodicidade]||0;
   return `<form class="dlg" data-form="envio"><header><div class="t"><h2>Registrar envio</h2><span class="muted">${esc(o.titulo)} · vencimento ${esc(fmtD(o.proximoVencimento))}</span></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
-  <div class="content single"><div class="form"><label>Data do envio<input type="date" id="eData" value="${today()}" required></label><label>Protocolo ou observação<input id="eObs" placeholder="ex.: protocolo 2026/000123"></label>
-  <div class="muted" style="font-size:13px">${n?`O próximo vencimento passa para <b>${esc(fmtD(addMonths(o.proximoVencimento,n)))}</b>.`:'Obrigação eventual: ficará marcada como cumprida.'}</div></div></div>
+  <div class="content single"><div class="form"><label>Data de conclusão<input type="date" id="eData" value="${today()}" required></label><label>Protocolo ou observação<input id="eObs" placeholder="ex.: protocolo 2026/000123"></label>
+  <div class="muted" style="font-size:13px">${n?`O próximo prazo legal passa para <b>${esc(fmtD(addMonths(o.proximoVencimento,n)))}</b>${o.prazoInterno?` e o prazo interno para <b>${esc(fmtD(addMonths(o.prazoInterno,n)))}</b>`:''}.`:'Obrigação eventual: ficará marcada como concluída.'}</div></div></div>
   <footer><span></span><div class="r"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri" type="submit">Registrar envio</button></div></footer></form>`}
 
 function dImport(){const rows=S.importRows;
@@ -1454,7 +1456,7 @@ const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
 const stamp=isNew=>{const t=new Date().toISOString();return isNew?{criadoEm:t,criadoPor:S.meId||null,atualizadoEm:t,atualizadoPor:S.meId||null}:{atualizadoEm:t,atualizadoPor:S.meId||null}};
 const NL={orgao:'Órgão',tipo:'Tipo',numero:'Número',dataPublicacao:'Publicação',vigencia:'Vigência',prazoAdequacao:'Prazo',ementa:'Ementa',tema:'Tema',link:'Link',status:'Status',criticidade:'Risco',responsavel:'Responsável',area:'Áreas',observacoes:'Análise',aplicabilidade:'Aplicabilidade',planoAcao:'Plano de ação',planoInicio:'Início do plano',prazoAcordado:'Fim do plano',planoDescricao:'Plano acordado',riscoResponsavel:'Risco assumido por',riscoJustificativa:'Justificativa do risco',envioRegulador:'Envio ao regulador',atualizaPolitica:'Atualizar política interna'};
 const AL={normaId:'Norma',descricao:'Ação',gap:'Gap',responsavel:'Responsável',area:'Área',prazo:'Prazo',status:'Status',observacoes:'Comentários'};
-const OL={titulo:'Obrigação',orgao:'Órgão',periodicidade:'Periodicidade',proximoVencimento:'Vencimento',canal:'Canal',normaId:'Norma',responsavel:'Responsável',area:'Área',descricao:'Descrição'};
+const OL={titulo:'Obrigação',empresa:'Empresa',orgao:'Órgão',periodicidade:'Periodicidade',proximoVencimento:'Prazo legal',prazoInterno:'Prazo interno',canal:'Comentário',normaId:'Norma',responsavel:'Responsável interno',area:'Responsável área',consultado:'Consultado',aprovador:'Aprovador',informado:'Informado',descricao:'Observações'};
 
 async function saveNorma(){const d=S.dlg;const data={orgao:val('nOrgao'),tipo:val('nTipo'),numero:val('nNumero'),dataPublicacao:val('nPub'),vigencia:val('nVig'),prazoAdequacao:val('nPrazo'),ementa:val('nEmenta'),tema:val('nTema'),link:val('nLink'),status:val('nStatus'),criticidade:val('nCrit'),criteriosRisco:[...document.querySelectorAll('.crRisco:checked')].map(x=>x.value).join(';'),responsavel:val('nResp'),area:areasNorma(d.id,val('nArea')),observacoes:val('nObs'),aplicabilidade:val('nAplic'),planoAcao:val('nPlano'),planoInicio:val('nPlanoIni'),prazoAcordado:val('nPrazoAc'),planoDescricao:val('nPlanoDesc'),riscoResponsavel:val('nRiscoResp'),riscoJustificativa:val('nRiscoJust'),envioRegulador:val('nEnvioReg'),atualizaPolitica:val('nAtuPol')};
   if(!data.numero||!data.ementa){const b=$('#nDados');if(b)b.hidden=false;toast('Preencha o número e a ementa da norma.','crit');return}
@@ -1494,15 +1496,15 @@ async function saveAcao(){const d=S.dlg;const data={normaId:val('aNorma'),descri
       await S.db.doc('acoes/'+d.id).update({...data,...extra,...stamp(false)},{aoGravar:()=>toast('Ação salva.')});await log('Alterou','Ação',ref,df)}
     else{const r=S.db.collection('acoes').doc();await r.set({...data,evidencias:[],...stamp(true)},{aoGravar:()=>toast('Ação salva. Você já pode anexar evidências.')});await log('Criou','Ação',ref,'Prazo '+fmtD(data.prazo));S.dlg={...d,type:'acao',id:r.id};drawDlg()}
   }catch(e){onWriteErr(e)}}
-async function saveObrig(){const d=S.dlg;const data={titulo:val('oTit'),orgao:val('oOrg'),periodicidade:val('oPer'),proximoVencimento:val('oVenc'),canal:val('oCanal'),normaId:val('oNorma'),responsavel:val('oResp'),area:val('oArea'),descricao:val('oDesc')};
-  if(!data.titulo||!data.proximoVencimento){toast('Informe a obrigação e o próximo vencimento.','crit');return}
+async function saveObrig(){const d=S.dlg;const data={titulo:val('oTit'),empresa:val('oEmp'),orgao:val('oOrg'),periodicidade:val('oPer'),proximoVencimento:val('oVenc'),prazoInterno:val('oPInt'),canal:val('oCanal'),normaId:val('oNorma'),responsavel:val('oResp'),area:val('oArea'),consultado:val('oCons'),aprovador:val('oAprov'),informado:val('oInf'),descricao:val('oDesc')};
+  if(!data.titulo||!data.proximoVencimento){toast('Informe a obrigação e o prazo legal.','crit');return}
   try{if(d.id){const old=S.obrig.find(o=>o.id===d.id)||{};const df=diff(old,data,OL);if(!df){toast('Nenhuma alteração para salvar.');return}
       await S.db.doc('obrigacoes/'+d.id).update({...data,...stamp(false)},{aoGravar:()=>toast('Obrigação salva.')});await log('Alterou','Obrigação',data.titulo,df)}
     else{await S.db.collection('obrigacoes').doc().set({...data,historico:[],concluida:false,...stamp(true)},{aoGravar:()=>toast('Obrigação salva.')});await log('Cadastrou','Obrigação',data.titulo,data.periodicidade+' · venc. '+fmtD(data.proximoVencimento));closeDlg()}
   }catch(e){onWriteErr(e)}}
 async function saveEnvio(){const d=S.dlg;const o=S.obrig.find(x=>x.id===d.id);if(!o)return;const dt=val('eData');if(!dt){toast('Informe a data do envio.','crit');return}
   const n=PERIOD[o.periodicidade]||0;const h=[{data:dt,vencimento:o.proximoVencimento,obs:val('eObs'),por:S.meId||null},...(o.historico||[])].slice(0,36);
-  const upd={ultimoEnvio:dt,historico:h,...stamp(false)};if(n)upd.proximoVencimento=addMonths(o.proximoVencimento,n);else upd.concluida=true;
+  const upd={ultimoEnvio:dt,historico:h,...stamp(false)};if(n){upd.proximoVencimento=addMonths(o.proximoVencimento,n);if(o.prazoInterno)upd.prazoInterno=addMonths(o.prazoInterno,n)}else upd.concluida=true;
   try{await S.db.doc('obrigacoes/'+o.id).update(upd);await log('Registrou envio','Obrigação',o.titulo,'Envio em '+fmtD(dt)+(val('eObs')?' · '+val('eObs'):'')+(n?' · próximo venc. '+fmtD(upd.proximoVencimento):''));toast(n?'Envio registrado. Próximo vencimento: '+fmtD(upd.proximoVencimento)+'.':'Envio registrado. Obrigação cumprida.');closeDlg()}catch(e){onWriteErr(e)}}
 
 async function doDelete(kind){const d=S.dlg;if(!d||!d.id)return;
