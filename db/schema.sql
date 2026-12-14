@@ -300,3 +300,6 @@ ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS informado text;
 
 -- Importação MK: assinatura da análise gravada pelo MK (se mudar, foi ajustada no sistema e o MK não sobrescreve)
 ALTER TABLE normas ADD COLUMN IF NOT EXISTS mk_assinatura text;
+
+-- Sugestão de classificação registrada pelo Agente Regulatório (Copilot/Claude); não altera a análise
+ALTER TABLE normas ADD COLUMN IF NOT EXISTS sugestao_ia text;
