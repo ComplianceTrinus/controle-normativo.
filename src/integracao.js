@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { q } = require('./db');
-const { lerSistema, gravarSistema, registrarAuditoria } = require('./colecoes');
+const { lerSistema, gravarSistema, registrarAuditoria, listarAreas } = require('./colecoes');
 
 const ID_SISTEMA = 'integracao';
 const ACERVO_ATE = '2025-01-01';
@@ -191,6 +191,103 @@ async function listarObrigacoes(a) {
   };
 }
 
+// ---- Apoio à classificação (triagem) ----
+const MATRIZ_RISCO = {
+  Baixa: ['Normativo de caráter orientativo', 'Ajustes simples e de baixa complexidade', 'Baixo impacto regulatório', 'Sem previsão de penalidades', 'Baixo esforço de implementação'],
+  Média: ['Possibilidade de advertência do regulador', 'Necessidade de ajustes internos moderados', 'Vulnerabilidades em controles internos', 'Potencial aplicação de multa em caso de descumprimento', 'Prazo de adequação razoável'],
+  Alta: ['Previsão de multas pecuniárias e/ou processos administrativos', 'Necessidade de ajustes estruturais, sistêmicos ou operacionais relevantes', 'Risco de restrições operacionais', 'Potencial impacto na continuidade do negócio', 'Possibilidade de sanções graves em cenários de não conformidade'],
+};
+const DECIDIDAS = `(aplicabilidade IN ('Aplicável','Não aplicável') OR status IN ('Aplicável','Não aplicável','Adequada'))`;
+const TXT = `translate(lower(coalesce(ementa,'') || ' ' || coalesce(tema,'')), 'áàâãéêíóôõúüç', 'aaaaeeiooouuc')`;
+
+async function regrasTriagem() {
+  const cfg = (await lerSistema('config')) || {};
+  return Array.isArray(cfg.regrasTriagem) ? cfg.regrasTriagem : [];
+}
+function sugestaoRegras(n, regras) {
+  const txt = semAcento((n.ementa || '') + ' ' + (n.tema || ''));
+  let tema = '', risco = ''; const areas = [];
+  const nivel = { Baixa: 1, Média: 2, Alta: 3 };
+  for (const r of regras) {
+    const ks = String(r.palavras || '').split(',').map(x => semAcento(x.trim())).filter(Boolean);
+    if (!ks.some(k => txt.includes(k))) continue;
+    if (!tema && r.tema) tema = r.tema;
+    (r.areas || []).forEach(a => { if (!areas.some(x => semAcento(x) === semAcento(a))) areas.push(a); });
+    if (r.risco && (!risco || nivel[r.risco] > nivel[risco])) risco = r.risco;
+  }
+  return tema || areas.length || risco ? { tema: tema || null, areas, risco: risco || null } : null;
+}
+
+async function contextoClassificacao() {
+  const [areas, emp, stats, regras] = await Promise.all([
+    listarAreas(),
+    q(`SELECT DISTINCT empresa FROM obrigacoes WHERE excluido_em IS NULL AND coalesce(empresa,'') <> '' ORDER BY 1`),
+    q(`SELECT orgao, tipo, count(*)::int AS decididas,
+              count(*) FILTER (WHERE coalesce(aplicabilidade, CASE WHEN status = 'Não aplicável' THEN 'Não aplicável' ELSE 'Aplicável' END) = 'Aplicável')::int AS aplicaveis
+         FROM normas WHERE excluido_em IS NULL AND ${DECIDIDAS}
+        GROUP BY 1, 2 HAVING count(*) >= 3 ORDER BY 3 DESC LIMIT 40`),
+    regrasTriagem(),
+  ]);
+  return {
+    instituicao: 'Trinus (grupo financeiro). Empresas citadas nas obrigações: ' + (emp.rows.map(r => r.empresa).join(', ') || 'não informado'),
+    areas_responsaveis: areas,
+    opcoes: {
+      aplicabilidade: ['Aplicável', 'Não aplicável'],
+      risco: ['Baixa', 'Média', 'Alta'],
+      situacao_apos_analise: ['Em análise', 'Aplicável (em adequação)', 'Adequada (já atendida)', 'Não aplicável'],
+      envio_ao_regulador: ['Sim', 'Não'], atualizar_politica_interna: ['Sim', 'Não'],
+    },
+    matriz_de_risco: MATRIZ_RISCO,
+    regra_da_matriz: 'Princípio do maior risco: se houver qualquer critério de um nível mais alto, a norma fica nesse nível.',
+    regras_de_triagem: regras.map(r => ({ palavras: r.palavras, tema: r.tema || null, areas: r.areas || [], risco: r.risco || null })),
+    historico_por_tipo: stats.rows.map(r => ({ norma: `${r.tipo} ${SIGLA[r.orgao] || r.orgao}`, decididas: r.decididas, aplicaveis: r.aplicaveis, percentual_aplicavel: Math.round(r.aplicaveis / r.decididas * 100) })),
+  };
+}
+
+async function normasParaTriagem(a) {
+  const w = [`excluido_em IS NULL`, `(status = 'Em análise' OR (status = 'Nova' AND (data_publicacao IS NULL OR data_publicacao >= '${ACERVO_ATE}')))`], p = [];
+  if (a.orgao) { p.push(String(a.orgao) === 'BCB' ? 'BACEN' : String(a.orgao)); w.push(`upper(orgao) = upper($${p.length})`); }
+  if (a.somente_novas) w.push(`status = 'Nova'`);
+  const lim = limiteDe(a.limite, 15, 50);
+  const [r, regras] = await Promise.all([
+    q(`SELECT *, count(*) OVER()::int AS _total FROM normas WHERE ${w.join(' AND ')} ORDER BY data_publicacao DESC NULLS LAST LIMIT ${lim}`, p),
+    regrasTriagem(),
+  ]);
+  return {
+    total_pendente: r.rows[0] ? r.rows[0]._total : 0,
+    normas: r.rows.map(n => ({ ...normaCurta(n), ementa: n.ementa, tema: n.tema || null, link: n.link || null, sugestao_pelas_regras: sugestaoRegras(n, regras) })),
+  };
+}
+
+const PARADAS = new Set(('dispoe sobre altera alteracao resolucao resolucoes circular carta instrucao normativa conjunta deliberacao oficio '
+  + 'para pela pelo pelas pelos como suas seus essa esse este esta demais outras outros providencias institui estabelece regulamenta '
+  + 'aplicaveis aplicavel instituicoes instituicao financeiras financeira demais autorizadas funcionar banco central brasil conselho monetario '
+  + 'nacional comissao valores mobiliarios redacao dada termos tratam trata acordo relativo relativa nova novo bem ainda entre quando').split(' '));
+async function precedentes(a) {
+  const palavras = [...new Set(semAcento(a.texto || '').split(/[^a-z0-9]+/).filter(x => x.length >= 4 && !PARADAS.has(x)))].slice(0, 10);
+  if (!palavras.length && !a.orgao && !a.tipo) return { erro: 'Informe palavras-chave (texto), órgão ou tipo.' };
+  const p = [], w = ['excluido_em IS NULL', DECIDIDAS];
+  const score = palavras.map(x => { p.push('%' + x + '%'); return `(${TXT} LIKE $${p.length})::int`; });
+  if (a.orgao) { p.push(String(a.orgao) === 'BCB' ? 'BACEN' : String(a.orgao)); w.push(`upper(orgao) = upper($${p.length})`); }
+  if (a.tipo) { p.push('%' + semAcento(a.tipo) + '%'); w.push(`translate(lower(tipo), 'áàâãéêíóôõúüç', 'aaaaeeiooouuc') LIKE $${p.length}`); }
+  if (a.excluir_id) { p.push(String(a.excluir_id)); w.push(`id <> $${p.length}`); }
+  const sc = score.length ? score.join(' + ') : '0';
+  const lim = limiteDe(a.limite, 8, 25);
+  const r = await q(`SELECT *, (${sc}) AS _score FROM normas WHERE ${w.join(' AND ')} ${score.length ? `AND (${sc}) > 0` : ''}
+                     ORDER BY _score DESC, data_publicacao DESC NULLS LAST LIMIT ${lim}`, p);
+  return {
+    palavras_usadas: palavras,
+    precedentes: r.rows.map(n => ({
+      id: n.id, norma: cite(n), publicacao: n.data_publicacao || null, ementa: corta(n.ementa, 300),
+      aplicabilidade: n.aplicabilidade || (n.status === 'Não aplicável' ? 'Não aplicável' : 'Aplicável'),
+      situacao: n.status, risco: n.criticidade || null, area: n.area || null, tema: n.tema || null,
+      justificativa_observacoes: corta(n.observacoes, 500) || null, plano_de_acao: n.plano_acao || null,
+      envio_ao_regulador: n.envio_regulador || null, atualizar_politica_interna: n.atualiza_politica || null,
+      palavras_em_comum: Number(n._score) || 0,
+    })),
+  };
+}
+
 // ---- Ferramentas MCP ----
 const SITUACOES = ['Nova', 'Em análise', 'Aplicável', 'Não aplicável', 'Adequada', 'Revogada', 'Acervo'];
 const LEITURA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -260,10 +357,43 @@ const FERRAMENTAS = [
     },
     fn: listarObrigacoes,
   },
+  {
+    name: 'contexto_classificacao', title: 'Critérios de classificação da Trinus',
+    description: 'Base para sugerir classificação: áreas responsáveis, empresas do grupo, opções válidas, matriz de risco (critérios Baixa/Média/Alta), regras de triagem por palavra-chave e o histórico de quanto cada tipo de norma costuma ser aplicável. Consulte antes de sugerir uma classificação.',
+    inputSchema: { type: 'object', properties: {} }, fn: contextoClassificacao,
+  },
+  {
+    name: 'normas_para_triagem', title: 'Normas pendentes de análise',
+    description: 'Normas novas (publicadas a partir de 2025) e em análise, com ementa completa e a sugestão das regras de triagem. Use para escolher o que analisar.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        orgao: { type: 'string', description: 'BACEN, CMN, CVM, ANBIMA…' },
+        somente_novas: { type: 'boolean', description: 'true = só as que ainda não começaram a ser analisadas' },
+        limite: { type: 'integer', description: 'Padrão 15, até 50' },
+      },
+    },
+    fn: normasParaTriagem,
+  },
+  {
+    name: 'precedentes', title: 'Decisões anteriores parecidas',
+    description: 'Normas já analisadas pela Trinus com assunto parecido (palavras da ementa), com a aplicabilidade decidida, risco, área, justificativa e plano. Use para fundamentar a sugestão e manter coerência com decisões passadas.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        texto: { type: 'string', description: 'Palavras-chave ou a própria ementa da norma em análise' },
+        orgao: { type: 'string' }, tipo: { type: 'string' },
+        excluir_id: { type: 'string', description: 'id da norma em análise, para não voltar nela mesma' },
+        limite: { type: 'integer', description: 'Padrão 8, até 25' },
+      },
+    },
+    fn: precedentes,
+  },
 ];
 
 const INSTRUCOES = 'Regulatório Trinus: controle normativo do Compliance da Trinus (normas de BACEN, CMN, CVM, ANBIMA e outros, '
-  + 'análise de aplicabilidade, planos de ação e obrigações regulatórias). Acesso somente leitura. Comece por resumo_regulatorio ou buscar_normas.';
+  + 'análise de aplicabilidade, planos de ação e obrigações regulatórias). Acesso somente leitura. Comece por resumo_regulatorio ou buscar_normas. '
+  + 'Para sugerir classificação de uma norma: obter_norma, contexto_classificacao e precedentes; a decisão final é do Compliance, no sistema.';
 
 async function tratarMensagem(m) {
   const id = m && m.id;
