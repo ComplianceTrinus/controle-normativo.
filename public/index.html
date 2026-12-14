@@ -1439,9 +1439,9 @@ function dEnvio(d){const o=S.obrig.find(x=>x.id===d.id)||{};const n=PERIOD[o.per
   <footer><span></span><div class="r"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri" type="submit">Registrar envio</button></div></footer></form>`}
 
 function dImport(){const rows=S.importRows;
-  let prev='';if(rows){const nw=rows.filter(r=>!r._dup&&!r._err&&!r._upd),up=rows.filter(r=>r._upd).length,dup=rows.filter(r=>r._dup).length,er=rows.filter(r=>r._err).length;
-    prev=`<div style="font-size:14px"><b>${nw.length}</b> normas novas para importar${up?` · <b>${up}</b> já cadastradas (a análise do MK substitui a do sistema)`:''}${dup?` · ${dup} já cadastradas (ignoradas)`:''}${er?` · <span class="late-txt">${er} com erro</span>`:''}</div>
-    <div class="prev"><table class="tbl"><thead><tr><th></th><th>Norma</th><th>Publicação</th><th>Ementa</th><th>Status</th></tr></thead><tbody>${rows.slice(0,60).map(r=>`<tr style="cursor:default"><td>${r._err?pill('Erro','crit'):r._upd?pill('Atualiza','info'):r._dup?pill('Já existe','mute'):pill('Nova','ok')}</td><td class="nowrap">${og(r.orgao)} ${esc(cite(r))}</td><td class="num nowrap">${esc(fmtD(r.dataPublicacao))}</td><td><div class="clip">${esc(r._err||r.ementa)}</div></td><td>${esc(r.status)}</td></tr>`).join('')}</tbody></table></div>`}
+  let prev='';if(rows){const nw=rows.filter(r=>!r._dup&&!r._err&&!r._upd),up=rows.filter(r=>r._upd).length,man=rows.filter(r=>r._manter).length,dup=rows.filter(r=>r._dup&&!r._manter).length,er=rows.filter(r=>r._err).length;
+    prev=`<div style="font-size:14px"><b>${nw.length}</b> normas novas para importar${up?` · <b>${up}</b> recebem a análise do MK`:''}${man?` · ${man} mantidas com a análise do sistema`:''}${dup?` · ${dup} sem alterações`:''}${er?` · <span class="late-txt">${er} com erro</span>`:''}</div>
+    <div class="prev"><table class="tbl"><thead><tr><th></th><th>Norma</th><th>Publicação</th><th>Ementa</th><th>Status</th></tr></thead><tbody>${rows.slice(0,60).map(r=>`<tr style="cursor:default"><td>${r._err?pill('Erro','crit'):r._upd?pill('Atualiza','info'):r._manter?pill('Mantida','mute'):r._dup?pill('Já existe','mute'):pill('Nova','ok')}</td><td class="nowrap">${og(r.orgao)} ${esc(cite(r))}</td><td class="num nowrap">${esc(fmtD(r.dataPublicacao))}</td><td><div class="clip">${esc(r._err||r.ementa)}</div></td><td>${esc(r.status)}</td></tr>`).join('')}</tbody></table></div>`}
   const mk=S.impModo==='mk';
   return `<form class="dlg" data-form="import"><header><div class="t"><h2>Importar planilha de normas</h2><span class="muted">${mk?'Exportação do MK Compliance (.xlsx)':'Excel (.xlsx) ou CSV, uma norma por linha'}</span></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
   <div class="content single"><div class="form">
@@ -1568,6 +1568,16 @@ function mkNorma(g){const v=c=>{for(const r of g){const x=r[c];if(x!==''&&x!=nul
     criticidade:imp.startsWith('alt')?'Alta':imp.startsWith('bai')?'Baixa':'Média',area:areas.join(', '),envioRegulador:sn(v('Requer envio de Informações ao Regulador?')),
     atualizaPolitica:pol?(sn(pol)==='Não'?'Não':'Sim'):'',planoAcao:sn(v('Requer plano de ação')),planoDescricao:v('Plano de ação'),prazoAcordado:toISO(v('Data de Resposta/entrega do plano')),
     responsavel:v('Gestor Responsável'),observacoes:v('Observação'),link:bt&&nd?'https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo='+encodeURIComponent(bt)+'&numero='+nd:''}}
+const MK_K=['status','aplicabilidade','criticidade','area','envioRegulador','atualizaPolitica','planoAcao','planoDescricao','prazoAcordado','responsavel','observacoes'];
+const mkFp=o=>JSON.stringify(MK_K.map(k=>String(o[k]??'').trim()));
+const mkSet=(ex,n)=>{const o={...ex};for(const k of MK_K)if(n[k])o[k]=n[k];return o};
+const temAnalise=ex=>!!((ex.status&&ex.status!=='Nova')||ex.aplicabilidade||ex.observacoes||ex.planoAcao);
+// A análise da norma ainda é a que o MK gravou (ninguém ajustou no sistema depois)?
+function mkDono(ex){if(ex.mkAssinatura)return mkFp(ex)===ex.mkAssinatura;
+  const t=s=>s?Date.parse(s):NaN,at=t(ex.atualizadoEm),H=5*60e3,h=histOf(ex),u=h[h.length-1];
+  if(u)return u.motivo==='Importação do MK Compliance'&&Math.abs(at-t(u.em))<H;
+  if(/MK Compliance/.test(ex.origem||''))return Math.abs(at-t(ex.criadoEm))<H;
+  return false}
 async function readImportMk(file){try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];
   const aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});const hi=aoa.findIndex(r=>r.some(c=>norm(c)==='orgao regulador'));
   if(hi<0){toast('Esta planilha não está no padrão MK (falta a coluna "Orgão Regulador").','crit');return}
@@ -1578,7 +1588,7 @@ async function readImportMk(file){try{const wb=XLSX.read(await file.arrayBuffer(
   S.importRows=[...grupos.values()].map(g=>{const n=mkNorma(g);
     if(!n.orgao)n._err='Órgão não informado';else if(!n.numero)n._err='Número não informado';else if(!n.ementa)n._err='Ementa não informada';
     n.chave=chave(n);if(n._err)return n;if(seen.has(n.chave)){n._dup=true;return n}seen.add(n.chave);
-    const ex=porChave.get(n.chave);if(ex){if(n.status!=='Nova'||n.aplicabilidade||n.observacoes||n.area)n._upd=ex.id;else n._dup=true}
+    const ex=porChave.get(n.chave);if(ex){if(!(n.status!=='Nova'||n.aplicabilidade||n.observacoes||n.area)||mkFp(mkSet(ex,n))===mkFp(ex))n._dup=true;else if(!temAnalise(ex)||mkDono(ex))n._upd=ex.id;else{n._dup=true;n._manter=true}}
     return n});
   drawDlg()}catch(e){toast('Não foi possível ler o arquivo. Confira se é a planilha exportada do MK em .xlsx.','crit')}}
 async function readImport(file){if(S.impModo==='mk')return readImportMk(file);try{const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];const raw=XLSX.utils.sheet_to_json(ws,{defval:'',raw:true});
@@ -1600,8 +1610,8 @@ async function runImport(){const rows=(S.importRows||[]).filter(r=>!r._dup&&!r._
     try{if(_upd){const ex=S.normas.find(x=>x.id===_upd)||{},campos={};
         if((ex.status&&ex.status!=='Nova')||ex.aplicabilidade||ex.observacoes){const h=histOf(ex);h.push({em:new Date().toISOString(),por:(S.me&&S.me.name)||'',motivo:'Importação do MK Compliance',resultado:'Substituída pela análise do MK',status:ex.status||'',aplicabilidade:aplicOf(ex),planoAcao:ex.planoAcao||'',prazoAcordado:ex.prazoAcordado||'',planoDescricao:ex.planoDescricao||'',riscoResponsavel:ex.riscoResponsavel||'',criticidade:ex.criticidade||'',observacoes:ex.observacoes||''});campos.historicoAnalises=JSON.stringify(h.slice(-30))}
         for(const k of ['status','aplicabilidade','criticidade','area','envioRegulador','atualizaPolitica','planoAcao','planoDescricao','prazoAcordado','responsavel','observacoes','triadaEm','analisadaEm','vigencia','link'])if(data[k]&&!(['vigencia','link'].includes(k)&&ex[k]))campos[k]=data[k];
-        await apiJson('/api/c/normas/'+encodeURIComponent(_upd),{method:'PATCH',body:JSON.stringify(campos)});atu++;prog();return}
-      await apiJson('/api/c/normas/'+novoId(),{method:'PUT',body:JSON.stringify({...data,origem})});ok++}
+        campos.mkAssinatura=mkFp({...ex,...campos});await apiJson('/api/c/normas/'+encodeURIComponent(_upd),{method:'PATCH',body:JSON.stringify(campos)});atu++;prog();return}
+      await apiJson('/api/c/normas/'+novoId(),{method:'PUT',body:JSON.stringify({...data,origem,...(origem.includes('MK')?{mkAssinatura:mkFp(data)}:{})})});ok++}
     catch(e){if(/já existe/i.test(e.message))rep++;else falhas.push(cite(data)+': '+e.message)}
     prog()};
   const trabalhador=async()=>{while(fila.length&&falhas.length<20)await um(fila.shift())};
