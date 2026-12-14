@@ -297,3 +297,6 @@ ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS prazo_interno date;
 ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS consultado text;
 ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS aprovador text;
 ALTER TABLE obrigacoes ADD COLUMN IF NOT EXISTS informado text;
+
+-- Importação MK: assinatura da análise gravada pelo MK (se mudar, foi ajustada no sistema e o MK não sobrescreve)
+ALTER TABLE normas ADD COLUMN IF NOT EXISTS mk_assinatura text;
