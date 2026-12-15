@@ -1380,7 +1380,7 @@ function areaSel(id,v){const l=[...(S.areas||[])];if(v&&!l.some(a=>norm(a)===nor
   return `<select id="${id}"><option value="">Selecione a área</option>${l.map(a=>`<option${norm(a)===norm(v||'')?' selected':''}>${esc(a)}</option>`).join('')}</select>`}
 function drawDlgKeep(){['aArea','oArea'].forEach(id=>{const el=$('#'+id);if(el&&el.tagName==='SELECT'){const v=el.value;el.outerHTML=areaSel(id,v)}})}
 function drawDlg(){const d=S.dlg;if(!d)return;
-  const m={norma:dNorma,acao:dAcao,obrig:dObrig,envio:dEnvio,import:dImport,relatorio:dRelatorio,usuario:dUsuario,areaRen:dAreaRen,lote:dLote}[d.type];dlg.innerHTML=m(d);}
+  const m={norma:dNorma,acao:dAcao,obrig:dObrig,envio:dEnvio,import:dImport,export:dExport,relatorio:dRelatorio,usuario:dUsuario,areaRen:dAreaRen,lote:dLote}[d.type];dlg.innerHTML=m(d);}
 function refreshDialog(){const d=S.dlg;if(!d||!dlg.open)return;
   if(d.type==='norma'&&d.id){const el=$('#dlgAcoes');if(el)el.innerHTML=normaAcoes(d.id)}
   if(d.type==='acao'&&d.id){const el=$('#evList');if(el)el.innerHTML=evList(S.acoes.find(a=>a.id===d.id))}
@@ -1513,17 +1513,17 @@ function dEnvio(d){const o=S.obrig.find(x=>x.id===d.id)||{};const n=PERIOD[o.per
   <footer><span></span><div class="r"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri" type="submit">Registrar envio</button></div></footer></form>`}
 
 function dImport(){const rows=S.importRows;
-  let prev='';if(rows){const nw=rows.filter(r=>!r._dup&&!r._err&&!r._upd),up=rows.filter(r=>r._upd).length,man=rows.filter(r=>r._manter).length,dup=rows.filter(r=>r._dup&&!r._manter).length,er=rows.filter(r=>r._err).length;
-    prev=`<div style="font-size:14px"><b>${nw.length}</b> normas novas para importar${up?` · <b>${up}</b> recebem a análise do MK`:''}${man?` · ${man} mantidas com a análise do sistema`:''}${dup?` · ${dup} sem alterações`:''}${er?` · <span class="late-txt">${er} com erro</span>`:''}</div>
-    <div class="prev"><table class="tbl"><thead><tr><th></th><th>Norma</th><th>Publicação</th><th>Ementa</th><th>Status</th></tr></thead><tbody>${rows.slice(0,60).map(r=>`<tr style="cursor:default"><td>${r._err?pill('Erro','crit'):r._upd?pill('Atualiza','info'):r._manter?pill('Mantida','mute'):r._dup?pill('Já existe','mute'):pill('Nova','ok')}</td><td class="nowrap">${og(r.orgao)} ${esc(cite(r))}</td><td class="num nowrap">${esc(fmtD(r.dataPublicacao))}</td><td><div class="clip">${esc(r._err||r.ementa)}</div></td><td>${esc(r.status)}</td></tr>`).join('')}</tbody></table></div>`}
+  let prev='';if(rows){const nw=rows.filter(r=>!r._dup&&!r._err&&!r._upd),au=rows.filter(r=>r._sug).length,up=rows.filter(r=>r._upd).length,man=rows.filter(r=>r._manter).length,dup=rows.filter(r=>r._dup&&!r._manter).length,er=rows.filter(r=>r._err).length;
+    prev=`<div style="font-size:14px"><b>${nw.length}</b> normas novas para importar${up?` · <b>${up}</b> recebem a análise do MK`:''}${au?` · <b>${au}</b> sem análise vão para Pré-análise`:''}${man?` · ${man} mantidas com a análise do sistema`:''}${dup?` · ${dup} sem alterações`:''}${er?` · <span class="late-txt">${er} com erro</span>`:''}</div>
+    <div class="prev"><table class="tbl"><thead><tr><th></th><th>Norma</th><th>Publicação</th><th>Ementa</th><th>Status</th></tr></thead><tbody>${rows.slice(0,60).map(r=>`<tr style="cursor:default"><td>${r._err?pill('Erro','crit'):r._upd?pill('Atualiza','info'):r._auto?pill('Pré-análise','pre'):r._manter?pill('Mantida','mute'):r._dup?pill('Já existe','mute'):pill('Nova','ok')}</td><td class="nowrap">${og(r.orgao)} ${esc(cite(r))}</td><td class="num nowrap">${esc(fmtD(r.dataPublicacao))}</td><td><div class="clip">${esc(r._err||r.ementa)}</div></td><td>${esc(r.status)}</td></tr>`).join('')}</tbody></table></div>`}
   const mk=S.impModo==='mk';
-  return `<form class="dlg" data-form="import"><header><div class="t"><h2>Importar planilha de normas</h2><span class="muted">${mk?'Exportação do MK Compliance (.xlsx)':'Excel (.xlsx) ou CSV, uma norma por linha'}</span></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
+  return `<form class="dlg" data-form="import"><header><div class="t"><h2>Importar planilha de normas</h2><span class="muted">${mk?'Exportação do MK Compliance (.xlsx ou .csv)':'Excel (.xlsx) ou CSV, uma norma por linha'}</span></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
   <div class="content single"><div class="form">
     <nav class="abas" aria-label="Formato da planilha">${[['normal','Padrão normal'],['mk','Padrão MK']].map(([k,l])=>`<button type="button" data-act="imp-modo" data-modo="${k}"${(mk?'mk':'normal')===k?' aria-current="page"':''}>${l}</button>`).join('')}</nav>
-    ${window.XLSX?`<label class="drop" for="impFile"><span>Escolher arquivo</span><span style="font-size:12px">${mk?'Planilha exportada do MK Compliance, sem alterar as colunas':'Colunas reconhecidas: Órgão, Tipo, Número, Data publicação, Vigência, Ementa, Tema, Status, Risco, Responsável, Área, Prazo adequação, Link, Observações'}</span><input type="file" id="impFile" accept=".xlsx,.xls${mk?'':',.csv'}"></label>`:`<div class="banner warn">O leitor de planilhas não carregou. Recarregue a página e tente de novo.</div>`}
+    ${window.XLSX?`<label class="drop" for="impFile"><span>Escolher arquivo</span><span style="font-size:12px">${mk?'Planilha exportada do MK Compliance, sem alterar as colunas':'Colunas reconhecidas: Órgão, Tipo, Número, Data publicação, Vigência, Ementa, Tema, Status, Risco, Responsável, Área, Prazo adequação, Link, Observações'}</span><input type="file" id="impFile" accept=".xlsx,.xls,.csv"></label>`:`<div class="banner warn">O leitor de planilhas não carregou. Recarregue a página e tente de novo.</div>`}
     ${!mk&&S.downloads&&window.XLSX?`<div><button type="button" class="btn sm" data-act="template">Baixar modelo em Excel</button></div>`:''}
     ${prev}</div></div>
-  <footer><span></span><div class="r"><button type="button" class="btn" data-act="close">Cancelar</button>${rows&&rows.some(r=>!r._dup&&!r._err)?`<button class="btn pri" type="submit"${S.busy?' disabled':''}>${S.busy?'Importando…':'Importar '+rows.filter(r=>!r._dup&&!r._err).length+' normas'}</button>`:''}</div></footer></form>`}
+  <footer><span></span><div class="r"><button type="button" class="btn" data-act="close">Cancelar</button>${rows&&rows.some(r=>(!r._dup&&!r._err)||r._auto)?`<button class="btn pri" type="submit"${S.busy?' disabled':''}>${S.busy?'Importando…':'Importar '+rows.filter(r=>(!r._dup&&!r._err)||r._auto).length+' normas'}</button>`:''}</div></footer></form>`}
 
 /* ---------- Gravações ---------- */
 const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
@@ -1629,6 +1629,7 @@ function numImp(v,link){const s=String(v??'').trim(),m=String(link||'').match(/[
   return d!==m[1]&&d.replace(/0+$/,'')===m[1].replace(/0+$/,'')?Number(m[1]).toLocaleString('pt-BR'):s}
 // ---- Padrão MK: exportação "Compliance - MKCompliance" (uma linha por envio/comentário; juntamos por norma) ----
 const MK_ORG={'banco central do brasil':'BACEN','conselho monetario nacional':'CMN','comissao de valores mobiliarios':'CVM','associacao brasileira das entidades dos mercados financeiro e de capitais':'ANBIMA','brasil bolsa balcao':'B3','banco nacional de desenvolvimento economico e social':'BNDES','secretaria da receita federal do brasil':'Receita Federal','ministerio da fazenda':'Ministério da Fazenda','federacao brasileira de bancos':'FEBRABAN','instituto nacional do seguro social':'INSS','bsm supervisao de mercados':'BSM','central de servicos de registro e deposito aos mercados financeiro e de capitais s.a':'CERC','ministerio do trabalho e emprego':'MTE','autoridade nacional de protecao de dados':'ANPD','associacao brasileira das empresas de cartoes de credito e servicos':'ABECS','controladoria geral da uniao':'CGU','comite de pronunciamentos contabeis':'CPC','conselho de controle de atividades financeiras':'COAF','ministerio do desenvolvimento, industria, comercio e servico':'MDIC','tribunal de contas da uniao':'TCU','comite gestor do imposto sobre bens e servicos':'CGIBS','associacao brasileira de cambio':'ABRACAM','conselho administrativo de defesa economica':'CADE','conselho nacional de transito':'CONTRAN'};
+const MK_NOME={'banco central do brasil': 'Banco Central do Brasil', 'conselho monetario nacional': 'Conselho Monetário Nacional', 'comissao de valores mobiliarios': 'Comissão de Valores Mobiliários', 'associacao brasileira das entidades dos mercados financeiro e de capitais': 'Associação Brasileira das Entidades dos Mercados Financeiro e de Capitais', 'brasil bolsa balcao': 'Brasil Bolsa Balcão', 'banco nacional de desenvolvimento economico e social': 'Banco Nacional de Desenvolvimento Econômico e Social', 'secretaria da receita federal do brasil': 'Secretaria da Receita Federal do Brasil', 'ministerio da fazenda': 'Ministério da Fazenda', 'federacao brasileira de bancos': 'Federação Brasileira de Bancos', 'instituto nacional do seguro social': 'Instituto Nacional do Seguro Social', 'bsm supervisao de mercados': 'BSM Supervisão de Mercados', 'central de servicos de registro e deposito aos mercados financeiro e de capitais s.a': 'Central de Serviços de Registro e Depósito aos Mercados Financeiro e de Capitais S.A', 'ministerio do trabalho e emprego': 'Ministério do Trabalho e Emprego', 'autoridade nacional de protecao de dados': 'Autoridade Nacional de Proteção de Dados', 'associacao brasileira das empresas de cartoes de credito e servicos': 'Associação Brasileira das Empresas de Cartões de Crédito e Serviços', 'controladoria geral da uniao': 'Controladoria Geral da União', 'comite de pronunciamentos contabeis': 'Comitê de Pronunciamentos Contábeis', 'conselho de controle de atividades financeiras': 'Conselho de Controle de Atividades Financeiras', 'ministerio do desenvolvimento, industria, comercio e servico': 'Ministério do Desenvolvimento, Indústria, Comércio e Serviço', 'tribunal de contas da uniao': 'Tribunal de Contas da União', 'comite gestor do imposto sobre bens e servicos': 'Comitê Gestor do Imposto sobre Bens e Serviços', 'associacao brasileira de cambio': 'Associação Brasileira de Câmbio', 'conselho administrativo de defesa economica': 'Conselho Administrativo de Defesa Econômica', 'conselho nacional de transito': 'Conselho Nacional de Trânsito'};
 const MK_BCB_TIPO={'BACEN|Resolução':'Resolução BCB','BACEN|Instrução Normativa':'Instrução Normativa BCB','BACEN|Circular':'Circular','BACEN|Carta Circular':'Carta Circular','BACEN|Comunicado':'Comunicado','CMN|Resolução':'Resolução CMN','BACEN|Resolução Conjunta':'Resolução Conjunta','CMN|Resolução Conjunta':'Resolução Conjunta'};
 function mkNorma(g){const v=c=>{for(const r of g){const x=r[c];if(x!==''&&x!=null)return String(x).trim()}return ''};const sn=x=>{const k=norm(x).replace(/\.$/,'');return !k?'':k.startsWith('nao')?'Não':'Sim'};
   const orgNome=v('Orgão Regulador'),orgao=MK_ORG[norm(orgNome)]||(orgNome?'Outro':'');
@@ -1642,6 +1643,38 @@ function mkNorma(g){const v=c=>{for(const r of g){const x=r[c];if(x!==''&&x!=nul
     criticidade:imp.startsWith('alt')?'Alta':imp.startsWith('bai')?'Baixa':'Média',area:areas.join(', '),envioRegulador:sn(v('Requer envio de Informações ao Regulador?')),
     atualizaPolitica:pol?(sn(pol)==='Não'?'Não':'Sim'):'',planoAcao:sn(v('Requer plano de ação')),planoDescricao:v('Plano de ação'),prazoAcordado:toISO(v('Data de Resposta/entrega do plano')),
     responsavel:v('Gestor Responsável'),observacoes:v('Observação'),link:bt&&nd?'https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo='+encodeURIComponent(bt)+'&numero='+nd:''}}
+// ---- Pré-análise automática (linhas em branco da MK): filtros do perfil do grupo, nesta ordem ----
+// 1) regime prudencial (S4 e Tipo 3) · 2) tipo de instituição · 3) produto ou atividade. Sem regra segura, a norma fica Nova para o agente.
+const TRIAGEM=[
+ [/segmento 1\b|segmento 2\b|\(s1\)|\(s2\)|importancia sistemica|liquidez de longo prazo|\bnsfr\b/,'NA','','1º filtro (regime prudencial): exclusiva de S1/S2; o grupo é S4.',/segmento 4|\bs4\b|segmento 3|\bs3\b|tipo 3/],
+ [/\bprs5\b|\brwas5\b|segmento 5\b|\(s5\)/,'NA','','1º filtro (regime prudencial): exclusiva do S5; o grupo é S4.',/segmento 4|\bs4\b|segmento 3|\bs3\b|segmento 2|\bs2\b|tipo 3|ponderados pelo risco|\brwa\b|rubricas|contab/],
+ [/^ ?altera (a|as) resolu\S* (cmn )?(n\S* )?4\.?(557|955|958|945)\b/,'NA','','1º filtro (regime prudencial): altera regra do arcabouço Tipo 1; o conglomerado é Tipo 3.',/resolucao bcb|tipo 3/],
+ [/conglomerado prudencial classificado como tipo 3|instituicao classificada como tipo 3/,'AP','Risco','1º filtro (regime prudencial): regra do conglomerado Tipo 3, regime do grupo.'],
+ [/^ ?(dispoe sobre|altera|estabelece).{0,80}cooperativas? de credito/,'NA','','2º filtro (instituição): dirigida a cooperativas de crédito.',/corretoras|distribuidoras|instituicoes de pagamento|instituicoes financeiras|demais instituicoes/],
+ [/administradoras? de consorcio|grupos? de consorcio/,'NA','','3º filtro (atividade): trata de consórcio, que o grupo não opera.',/corretoras|distribuidoras|instituicoes de pagamento|instituicoes financeiras|demais instituicoes/],
+ [/credito rural|\bproagro\b|\bpronaf\b|\bpronamp\b|agropecuari|\bfuncafe\b|\bmcr\b/,'NA','','3º filtro (produto): crédito rural, que o grupo não opera.',/ponderados pelo risco|\brwa\b|patrimonio de referencia|\bscr\b|3040|contab|cosif|cedula de credito bancario|letra de credito imobiliario|\blci\b/],
+ [/mercado de cambio|operacoes de cambio|moeda estrangeira|capitais estrangeiros/,'NA','','3º filtro (produto): câmbio, que o grupo não opera.',/corretoras|distribuidoras|instituicoes de pagamento|instituicoes financeiras|demais instituicoes|ponderados pelo risco|\brwa\b/],
+ [/setor publico|entes publicos/,'NA','','3º filtro (produto): crédito ao setor público, que o grupo não opera.',/ponderados pelo risco|\brwa\b|exposic|remessa de informacoes/],
+ [/depositos? de poupanca|cadernetas? de poupanca|depositos? a vista/,'NA','','3º filtro (produto): poupança ou depósito à vista, que o grupo não capta.',/letra de credito imobiliario|\blci\b|sistema brasileiro de poupanca/],
+ [/open finance|open banking|sistema financeiro aberto/,'NA','','3º filtro (atividade): Open Finance, de que o grupo não participa.',/participacao obrigatoria|dispensa/],
+ [/pix automatico|pix saque|pix troco/,'NA','','3º filtro (produto): Pix Automático ou Pix Saque/Troco, que a SCD não oferece.',/regulamento|diretorio|testes formais|homologacao/],
+ [/ativos virtuais|criptoativ/,'NA','','3º filtro (atividade): ativos virtuais, com que o grupo não atua.',/corretoras|distribuidoras|instituicoes de pagamento|instituicoes financeiras|demais instituicoes|tipo 3|patrimonio de referencia|limites/],
+ [/meta para a inflacao|meta de inflacao/,'NA','','Fixa a meta de inflação; sem obrigação para a instituição.'],
+ [/decret\S* (a |da )?liquidacao extrajudicial|regime de administracao especial temporaria/,'NA','','Comunica regime especial de outra instituição; sem obrigação para o grupo.'],
+ [/custodia de numerario|distribuicao de numerario|cedulas e moedas/,'NA','','3º filtro (atividade): numerário, com que o grupo não opera.'],
+ [/lavagem de dinheiro|financiamento do terrorismo/,'AP','Compliance IF','PLD/FT: alcança DTVM, SCD e SCFI.',/loteria|apostas|siscoaf.*segmento/],
+ [/consignad/,'AP','Mesa de Crédito, Compliance IF','Consignado: a SCD é endossante de consignado CLT e aderente à autorregulação da FEBRABAN.',/\binss\b|beneficio previdenciario|servidores|regimento interno/],
+ [/fundo garantidor de creditos|\bfgc\b|certificado de deposito bancario/,'AP','Tesouraria','SCFI: capta por CDB e é associada ao FGC.',/garantia especial|\bdpge\b|liquidacao extrajudicial/],
+ [/letra de credito imobiliario|cedula de credito imobiliario/,'AP','Tesouraria','SCFI: emite LCI e CCI.'],
+ [/agente fiduciario/,'AP','Compliance, Backoffice','DTVM: atua como agente fiduciário.',/credenciamento previo|desregulamentacao/],
+ [/fundos? de investimento|administracao de carteiras|gestao de recursos de terceiros/,'AP','Backoffice Gestora, Compliance','Gestoras: fundos de investimento e administração de carteiras.',/fiagro|imobiliario|fip\b|etf|bdr|fgts|temporari|experimental/,['CVM','ANBIMA']],
+];
+function triagemAuto(n){const e=' '+norm(n.ementa||'')+' ';if(['BNDES'].includes(n.orgao))return null;
+  if(n.orgao==='INSS'&&/consign/.test(e))return {aplicabilidade:'Não aplicável',risco:'Baixa',justificativa:'3º filtro (produto): consignado INSS, que o grupo não opera.',confianca:'média'};
+  for(const [re,ap,area,txt,exc,orgs] of TRIAGEM){if(orgs&&!orgs.includes(n.orgao))continue;if(!re.test(e)||(exc&&exc.test(e)))continue;
+    return ap==='NA'?{aplicabilidade:'Não aplicável',risco:'Baixa',justificativa:txt,confianca:'média'}:{aplicabilidade:'Aplicável',risco:'Média',area,justificativa:txt,confianca:'média'}}
+  return null}
+const sugAuto=n=>{const g=triagemAuto(n);return g?JSON.stringify({em:new Date().toISOString(),fonte:'Triagem automática',resumo:String(n.ementa||'').slice(0,300),...g}):''};
 const MK_K=['status','aplicabilidade','criticidade','area','envioRegulador','atualizaPolitica','planoAcao','planoDescricao','prazoAcordado','responsavel','observacoes'];
 const mkFp=o=>JSON.stringify(MK_K.map(k=>String(o[k]??'').trim()));
 const mkSet=(ex,n)=>{const o={...ex};for(const k of MK_K)if(n[k])o[k]=n[k];return o};
@@ -1662,7 +1695,10 @@ async function readImportMk(file){try{const wb=XLSX.read(await file.arrayBuffer(
   S.importRows=[...grupos.values()].map(g=>{const n=mkNorma(g);
     if(!n.orgao)n._err='Órgão não informado';else if(!n.numero)n._err='Número não informado';else if(!n.ementa)n._err='Ementa não informada';
     n.chave=chave(n);if(n._err)return n;if(seen.has(n.chave)){n._dup=true;return n}seen.add(n.chave);
-    const ex=porChave.get(n.chave);if(ex){if(!(n.status!=='Nova'||n.aplicabilidade||n.observacoes||n.area)||mkFp(mkSet(ex,n))===mkFp(ex))n._dup=true;else if(!temAnalise(ex)||mkDono(ex))n._upd=ex.id;else{n._dup=true;n._manter=true}}
+    const branco=!(n.status!=='Nova'||n.aplicabilidade||n.observacoes||n.area);
+    const ex=porChave.get(n.chave);if(!ex&&branco){n._sug=sugAuto(n)}
+    if(ex){if(branco&&!temAnalise(ex)&&!ex.sugestaoIa&&(n._sug=sugAuto(ex))){n._dup=true;n._auto=ex.id}
+      else if(branco||mkFp(mkSet(ex,n))===mkFp(ex))n._dup=true;else if(!temAnalise(ex)||mkDono(ex))n._upd=ex.id;else{n._dup=true;n._manter=true}}
     return n});
   drawDlg()}catch(e){toast('Não foi possível ler o arquivo. Confira se é a planilha exportada do MK em .xlsx.','crit')}}
 async function readImport(file){if(S.impModo==='mk')return readImportMk(file);try{const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];const raw=XLSX.utils.sheet_to_json(ws,{defval:'',raw:true});
@@ -1675,12 +1711,14 @@ async function readImport(file){if(S.impModo==='mk')return readImportMk(file);tr
   drawDlg()}catch(e){toast('Não foi possível ler o arquivo. Confira se é um .xlsx ou .csv válido.','crit')}}
 /* Importação: grava várias linhas ao mesmo tempo e recarrega as listas uma vez só, no fim
    (antes, cada linha recarregava a lista inteira de normas, o que travava planilhas grandes) */
-async function runImport(){const rows=(S.importRows||[]).filter(r=>!r._dup&&!r._err);if(!rows.length||S.busy)return;S.busy=true;window.CN_pausa=true;drawDlg();
+async function runImport(){const rows=(S.importRows||[]).filter(r=>(!r._dup&&!r._err)||r._auto);if(!rows.length||S.busy)return;S.busy=true;window.CN_pausa=true;drawDlg();
   let ok=0,rep=0;const falhas=[],fila=rows.slice();
   const novoId=()=>(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(16)+Math.random().toString(16).slice(2)).replace(/-/g,'');
-  let ultProg=0;const prog=()=>{const t=Date.now();if(t-ultProg<400)return;ultProg=t;const b=document.querySelector('[data-form=import] button[type=submit]');if(b)b.textContent=`Importando… ${ok+atu+rep+falhas.length} de ${rows.length}`};
-  const origem=S.impModo==='mk'?'Importação do MK Compliance':'Importação de planilha';let atu=0;
-  const um=async r=>{const{_dup,_err,_upd,...data}=r;if(data.status!=='Nova')data.triadaEm=today();if(DECIDIDO.includes(data.status))data.analisadaEm=today();
+  let ultProg=0;const prog=()=>{const t=Date.now();if(t-ultProg<400)return;ultProg=t;const b=document.querySelector('[data-form=import] button[type=submit]');if(b)b.textContent=`Importando… ${ok+atu+pre+rep+falhas.length} de ${rows.length}`};
+  const origem=S.impModo==='mk'?'Importação do MK Compliance':'Importação de planilha';let atu=0,pre=0;
+  const um=async r=>{const{_dup,_err,_upd,_auto,_sug,_manter,...data}=r;
+    if(_auto){try{await apiJson('/api/c/normas/'+encodeURIComponent(_auto),{method:'PATCH',body:JSON.stringify({sugestaoIa:_sug})});pre++}catch(e){falhas.push(cite(data)+': '+e.message)}prog();return}
+    if(_sug)data.sugestaoIa=_sug;if(data.status!=='Nova')data.triadaEm=today();if(DECIDIDO.includes(data.status))data.analisadaEm=today();
     try{if(_upd){const ex=S.normas.find(x=>x.id===_upd)||{},campos={};
         if((ex.status&&ex.status!=='Nova')||ex.aplicabilidade||ex.observacoes){const h=histOf(ex);h.push({em:new Date().toISOString(),por:(S.me&&S.me.name)||'',motivo:'Importação do MK Compliance',resultado:'Substituída pela análise do MK',status:ex.status||'',aplicabilidade:aplicOf(ex),planoAcao:ex.planoAcao||'',prazoAcordado:ex.prazoAcordado||'',planoDescricao:ex.planoDescricao||'',riscoResponsavel:ex.riscoResponsavel||'',criticidade:ex.criticidade||'',observacoes:ex.observacoes||''});campos.historicoAnalises=JSON.stringify(h.slice(-30))}
         for(const k of ['status','aplicabilidade','criticidade','area','envioRegulador','atualizaPolitica','planoAcao','planoDescricao','prazoAcordado','responsavel','observacoes','triadaEm','analisadaEm','vigencia','link'])if(data[k]&&!(['vigencia','link'].includes(k)&&ex[k]))campos[k]=data[k];
@@ -1690,13 +1728,36 @@ async function runImport(){const rows=(S.importRows||[]).filter(r=>!r._dup&&!r._
     prog()};
   const trabalhador=async()=>{while(fila.length&&falhas.length<20)await um(fila.shift())};
   try{await Promise.all(Array.from({length:6},trabalhador));window.CN_pausa=false;
-    if(ok||atu)await log('Importou','Norma',ok+' normas',origem+(atu?` · ${atu} já cadastradas receberam a análise`:'')+(rep?` · ${rep} já estavam cadastradas`:''));
+    if(ok||atu||pre)await log('Importou','Norma',ok+' normas',origem+(atu?` · ${atu} já cadastradas receberam a análise`:'')+(rep?` · ${rep} já estavam cadastradas`:''));
     if(window.CN_atualizar)await window.CN_atualizar();S.busy=false;
     if(falhas.length){toast(`${ok} normas importadas; ${falhas.length} com erro (ex.: ${falhas[0]}). Escolha o arquivo de novo para importar o que faltou: o que já entrou é ignorado.`,'crit');S.importRows=null;drawDlg()}
-    else{toast(ok+' normas importadas.'+(atu?` ${atu} receberam a análise do MK.`:'')+(rep?` ${rep} já estavam cadastradas.`:''));closeDlg()}}
+    else{const np=rows.filter(r=>r._sug&&!r._auto).length+pre;toast(ok+' normas importadas.'+(atu?` ${atu} receberam a análise do MK.`:'')+(np?` ${np} foram para Pré-análise.`:'')+(rep?` ${rep} já estavam cadastradas.`:''));closeDlg()}}
   catch(e){window.CN_pausa=false;S.busy=false;onWriteErr(e);if(ok)toast(ok+' normas foram importadas antes do erro.','crit');S.importRows=null;drawDlg()}}
 async function saveXlsx(rows,sheet,filename){if(!S.downloads||!window.XLSX)return;const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheet);
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});try{await S.downloads.save({filename,data:new Uint8Array(out)})}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
+function dExport(){const mk=S.expModo==='mk',n=filtNormas().length;
+  return `<form class="dlg" data-form="export"><header><div class="t"><h2>Exportar normas</h2></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
+  <div class="content single"><div class="form">
+    <nav class="abas" aria-label="Formato">${[['normal','Padrão (Excel)'],['mk','Formato MK (CSV)']].map(([k,l])=>`<button type="button" data-act="exp-modo" data-modo="${k}"${(mk?'mk':'normal')===k?' aria-current="page"':''}>${l}</button>`).join('')}</nav>
+    <div style="font-size:14px"><b>${n}</b> normas da lista atual</div></div></div>
+  <footer><span></span><div class="r"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri" type="submit"${n?'':' disabled'}>Exportar</button></div></footer></form>`}
+async function runExport(){if(S.expModo==='mk')await exportMk();else await exportNormas();closeDlg()}
+// ---- Formato MK: mesmas colunas da exportação "Compliance - MKCompliance", em CSV (;) para subir no MK ----
+const MK_COLS=['Orgão Regulador','Tipo','Número','Data do Normativo','Ementa','Situação do Documento','Data de início de vigência','Vigência','Data de Revogação','Data de Publicação no MKCompliance','Aplicável a Instituição','Áreas afetadas','Diretorias Afetadas','Status da aplicação','Impacto','Há política interna?','Requer envio de Informações ao Regulador?','Observação','Status do Envio','Enviado por','Data de envio','Prazo de Avaliação','Enviado para','Enviado para Área','Diretoria','Data de Resposta','Comentário','Escrito por','Escrito para','Área demandada','Diretoria demandada','Resposta/Nome do estudo','Situação','Requer plano de ação','Gestor Responsável','Plano de ação','Progresso','Complementos','Data de Resposta/entrega do plano','Áreas relacionadas ao plano de ação','Normativo relacionado','Criticidade'];
+const MK_ORG_NOME=o=>{for(const k in MK_ORG)if(MK_ORG[k]===o)return MK_NOME[k]||o;return o};
+function mkLinha(n){const ap=aplicOf(n),st=n.status||'Nova',num=/^[\d.]+$/.test(n.numero||'')?String(n.numero).replace(/\./g,''):(n.numero||'');
+  const sit=ap&&['Adequada','Não aplicável'].includes(st)?'Finalizada':ap||st==='Em análise'?'Em andamento':'',tem=ap||st!=='Nova';
+  const v={'Orgão Regulador':MK_ORG_NOME(n.orgao),'Tipo':n.tipo||'','Número':num,'Data do Normativo':fmtD(n.dataPublicacao)||'','Ementa':n.ementa||'',
+    'Situação do Documento':st==='Revogada'?'Revogado':'Em vigor','Data de início de vigência':n.vigencia?fmtD(n.vigencia):'',
+    'Aplicável a Instituição':ap==='Aplicável'?'Sim':ap==='Não aplicável'?'Não':'','Áreas afetadas':n.area||'','Status da aplicação':sit,
+    'Impacto':tem?({Alta:'Alto',Média:'Médio',Baixa:'Baixo'}[n.criticidade]||''):'','Há política interna?':n.atualizaPolitica||'',
+    'Requer envio de Informações ao Regulador?':n.envioRegulador||'','Observação':n.observacoes||'','Requer plano de ação':n.planoAcao||'',
+    'Gestor Responsável':n.responsavel||'','Plano de ação':n.planoDescricao||'','Data de Resposta/entrega do plano':n.prazoAcordado?fmtD(n.prazoAcordado):''};
+  return MK_COLS.map(c=>v[c]??'')}
+async function exportMk(){if(!S.downloads)return;const q=x=>{x=String(x??'').replace(/\r?\n/g,' ');return /[;"]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
+  const linhas=[MK_COLS,...filtNormas().map(mkLinha)].map(r=>r.map(q).join(';')).join('\r\n');
+  const data=new TextEncoder().encode('\ufeff'+linhas);
+  try{await S.downloads.save({filename:'normas-mk-'+today()+'.csv',data})}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
 function exportNormas(){const rows=filtNormas().map(n=>({'Órgão':n.orgao,'Tipo':n.tipo,'Número':n.numero,'Norma':cite(n),'Data publicação':fmtD(n.dataPublicacao),'Vigência':n.vigencia?fmtD(n.vigencia):'','Ementa':n.ementa,'Tema':n.tema||'','Status':stN(n),'Risco':rl(n.criticidade),'Responsável':n.responsavel||'','Área':n.area||'','Prazo adequação':n.prazoAdequacao?fmtD(n.prazoAdequacao):'','Aplicabilidade':aplicOf(n),'Plano de ação':n.planoAcao||'','Início do plano':n.planoInicio?fmtD(n.planoInicio):'','Fim do plano':n.prazoAcordado?fmtD(n.prazoAcordado):'','Plano acordado':n.planoDescricao||'','Risco assumido por':n.riscoResponsavel||'','Justificativa do risco':n.riscoJustificativa||'','Envio ao regulador':n.envioRegulador||'','Atualizar política interna':n.atualizaPolitica||'','Ações abertas':S.acoes.filter(a=>a.normaId===n.id&&!['Concluída','Cancelada'].includes(a.status)).length,'Link':n.link||'','Observações':n.observacoes||''}));
   saveXlsx(rows,'Normas','normas-'+today()+'.xlsx')}
 function exportAcoes(){const l=filtAcoes();if(!l.length){toast('Nenhuma ação corresponde aos filtros.','crit');return}const rows=l.map(({a,st,n})=>{return{'Norma':n?cite(n):'','Órgão':n?n.orgao:'','Ação':a.descricao,'Gap':a.gap||'','Responsável':a.responsavel||'','Área':a.area||'','Prazo':a.prazo?fmtD(a.prazo):'','Status':st,'Concluída em':a.concluidaEm?fmtD(a.concluidaEm):'','Evidências':(a.evidencias||[]).map(e=>e.nome).join('; ')}});
@@ -1770,7 +1831,8 @@ function handleAct(t,e){const act=t.dataset.act,id=t.dataset.id;
   if(act==='envio')return openDlg({type:'envio',id,narrow:true});
   if(act==='import'){S.importRows=null;S.impModo='normal';return openDlg({type:'import',narrow:false})}
   if(act==='imp-modo'){S.impModo=t.dataset.modo;S.importRows=null;return drawDlg()}
-  if(act==='export-normas')return exportNormas();
+  if(act==='export-normas'){S.expModo=S.expModo||'normal';return openDlg({type:'export',narrow:true})}
+  if(act==='exp-modo'){S.expModo=t.dataset.modo;return drawDlg()}
   if(act==='export-acoes')return exportAcoes();
   if(act==='pdf-acoes')return pdfAcoes();
   if(act==='ac-graf'){S.afGraf=S.afGraf===false;return render()}
@@ -1788,7 +1850,7 @@ function handleAct(t,e){const act=t.dataset.act,id=t.dataset.id;
 }
 main.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t){e.preventDefault();handleAct(t,e)}});
 dlg.addEventListener('click',e=>{if(e.target===dlg)return closeDlg();const t=e.target.closest('[data-act]');if(t&&t.tagName!=='A'){e.preventDefault();handleAct(t,e)}});
-dlg.addEventListener('submit',e=>{e.preventDefault();if(!S.db)return;const f=e.target.dataset.form;(({norma:saveNorma,acao:saveAcao,obrig:saveObrig,envio:saveEnvio,import:runImport,relatorio:gerarRel,usuario:saveUsuario,areaRen:saveAreaRen,lote:runLote})[f]||(()=>{}))()});
+dlg.addEventListener('submit',e=>{e.preventDefault();if(!S.db)return;const f=e.target.dataset.form;(({norma:saveNorma,acao:saveAcao,obrig:saveObrig,envio:saveEnvio,import:runImport,export:runExport,relatorio:gerarRel,usuario:saveUsuario,areaRen:saveAreaRen,lote:runLote})[f]||(()=>{}))()});
 document.addEventListener('change',e=>{const n=e.target.name||'';if(!n.startsWith('apl-'))return;const id=n.slice(4),v=e.target.value;const g=x=>document.getElementById(x+'-'+id);if(g('sim'))g('sim').hidden=v!=='sim';if(g('aj'))g('aj').hidden=v!=='ajuste';if(g('risco'))g('risco').hidden=v!=='risco';if(g('estudo'))g('estudo').hidden=v!=='estudo';if(g('lj'))g('lj').textContent=v==='nao'?'Justificativa (obrigatória)':v==='estudo'?'O que está sendo avaliado (obrigatório)':'Comentários (opcional)'});
 dlg.addEventListener('change',e=>{if(e.target.name==='uPerfil'){const b=$('#uAreasBox');if(b)b.hidden=e.target.value!=='Área responsável'}});
 dlg.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.contains('crRisco'))syncRisco('matriz');else if(e.target.id==='nCrit')syncRisco('select');else if(e.target.id==='nStatus')decSync('status');else if(e.target.id==='nAplic')decSync('aplic');else if(e.target.id==='nPlano')decSync()});
