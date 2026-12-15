@@ -416,6 +416,21 @@ app.post('/api/admin/lixeira/restaurar', admin, async (req, res) => {
   } catch (e) { tratarErro(res, e); }
 });
 
+// Última aplicação enviada ao MK (ou lida da planilha do MK), por norma: base do "só o que mudou"
+app.get('/api/mk-envio', escrita, async (req, res) => {
+  try { const d = (await dados.lerSistema('mk_envio')) || {}; res.json({ base: d.base || {}, atualizadoEm: d.atualizadoEm || null }); } catch (e) { tratarErro(res, e); }
+});
+app.put('/api/mk-envio', escrita, async (req, res) => {
+  try {
+    const itens = (req.body && req.body.itens) || {};
+    const d = (await dados.lerSistema('mk_envio')) || {};
+    const base = d.base || {};
+    for (const [k, v] of Object.entries(itens).slice(0, 20000)) if (typeof k === 'string' && typeof v === 'string' && k.length < 300 && v.length < 4000) base[k] = v;
+    await dados.gravarSistema('mk_envio', { base, atualizadoEm: new Date().toISOString(), atualizadoPor: usuario(req).id });
+    res.json({ ok: true });
+  } catch (e) { tratarErro(res, e); }
+});
+
 app.get('/api/sistema/:id', async (req, res) => {
   if (!['captura', 'config'].includes(req.params.id)) return res.status(404).json({ erro: 'Não encontrado.' });
   try { res.json({ dados: await dados.lerSistema(req.params.id) }); } catch (e) { tratarErro(res, e); }
