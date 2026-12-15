@@ -55,6 +55,31 @@ async function situacao() {
   return e.hash ? { ativa: true, final: e.final, criadaEm: e.criadaEm, criadaPor: e.criadaPor, ultimoUso: e.ultimoUso } : { ativa: false };
 }
 
+// ---- Perfil regulatório do grupo (editável em Configurações > Integrações) ----
+const ID_PERFIL = 'perfil_regulatorio';
+const PERFIL_PADRAO = [
+  'Entidades do grupo Trinus:',
+  '- Trinus DTVM: distribuidora de títulos e valores mobiliários (BCB e CVM). Desde as Res. BCB 367 e 368/2024 está no escopo das Res. BCB 2, 5, 6, 7, 8, 9, 13, 15, 28, 33, 59, 65, 66, 85, 92, 93, 120, 146, 155, 168, 170 e 260. As Res. CMN 5.116 e 5.117 a excluíram de várias resoluções do CMN (4.595, 4.860, 4.893, 4.949, 4.968, 4.984 e outras).',
+  '- Trinus SCD: sociedade de crédito direto (Res. CMN 5.050). Concede crédito com recursos próprios e emite CCB. Participa do Pix, sem Pix Automático e sem Pix Saque/Troco. Seguem valendo para ela as resoluções do CMN para instituições financeiras.',
+  '- SCI: sociedade de crédito imobiliário (Res. CMN 5.000). Crédito imobiliário, LCI, LIG e SFH. Não capta poupança.',
+  '- Gestoras de recursos: reguladas pela CVM (Res. CVM 175 e 21) e pela ANBIMA (Código de Administração e Gestão de Recursos de Terceiros, certificações, REUNE). Atuam com FIDC.',
+  'Segmento prudencial: conglomerado S4. Não se aplicam regras exclusivas de S1/S2 (LCR, NSFR, ICAAP, modelos internos) nem de S5 (PRS5, RWAS5).',
+  'Não atua com: captação de depósitos ou poupança, crédito rural, câmbio, consórcio, cooperativa, Open Finance, cartão de crédito, arrendamento mercantil, consignado INSS, repasses do BNDES, crédito ao setor público, investidores não residentes, ativos virtuais.',
+].join('\n');
+const COMO_CLASSIFICAR = 'Primeiro verifique se a norma alcança alguma entidade do grupo (tipo de instituição, segmento prudencial, produto ou atividade). '
+  + 'Se não alcança nenhuma, é Não aplicável. Se alcança, diga na justificativa qual entidade e por quê. '
+  + 'Precedentes servem para manter coerência com decisões anteriores, não substituem essa verificação; quando o precedente contrariar o perfil, aponte a divergência.';
+async function lerPerfil() {
+  const e = (await lerSistema(ID_PERFIL)) || {};
+  return { texto: e.texto || PERFIL_PADRAO, padrao: !e.texto, em: e.em || null, por: e.por || '' };
+}
+async function gravarPerfil(texto, usuario) {
+  texto = String(texto || '').trim().slice(0, 8000);
+  await gravarSistema(ID_PERFIL, texto ? { texto, em: new Date().toISOString(), por: usuario.nome || '' } : {});
+  await registrarAuditoria({ acao: 'Alterou', tipo: 'Configuração', ref: 'Perfil regulatório do grupo', detalhe: texto ? texto.length + ' caracteres' : 'Restaurado o padrão' }, usuario.id);
+  return lerPerfil();
+}
+
 // ---- Consultas ----
 const SIGLA = { BACEN: 'BCB' };
 const cite = n => `${n.tipo} ${SIGLA[n.orgao] || n.orgao} nº ${n.numero}`;
@@ -222,7 +247,8 @@ function sugestaoRegras(n, regras) {
 }
 
 async function contextoClassificacao() {
-  const [areas, emp, stats, regras] = await Promise.all([
+  const [perfil, areas, emp, stats, regras] = await Promise.all([
+    lerPerfil(),
     listarAreas(),
     q(`SELECT DISTINCT empresa FROM obrigacoes WHERE excluido_em IS NULL AND coalesce(empresa,'') <> '' ORDER BY 1`),
     q(`SELECT orgao, tipo, count(*)::int AS decididas,
@@ -232,7 +258,9 @@ async function contextoClassificacao() {
     regrasTriagem(),
   ]);
   return {
-    instituicao: 'Trinus (grupo financeiro). Empresas citadas nas obrigações: ' + (emp.rows.map(r => r.empresa).join(', ') || 'não informado'),
+    perfil_regulatorio: perfil.texto,
+    como_classificar: COMO_CLASSIFICAR,
+    empresas_nas_obrigacoes: emp.rows.map(r => r.empresa),
     areas_responsaveis: areas,
     opcoes: {
       aplicabilidade: ['Aplicável', 'Não aplicável'],
@@ -258,8 +286,11 @@ async function normasParaTriagem(a) {
     q(`SELECT *, count(*) OVER()::int AS _total FROM normas WHERE ${w.join(' AND ')} ORDER BY data_publicacao DESC NULLS LAST LIMIT ${lim}`, p),
     regrasTriagem(),
   ]);
+  const perfil = await lerPerfil();
   return {
     total_pendente: r.rows[0] ? r.rows[0]._total : 0,
+    perfil_regulatorio: perfil.texto,
+    como_classificar: COMO_CLASSIFICAR,
     observacao: 'Só vêm normas ainda sem sugestão: depois de registrar_sugestao, a norma vai para Pré-análise e sai desta lista.',
     normas: r.rows.map(n => ({ ...normaCurta(n), ementa: n.ementa, tema: n.tema || null, link: n.link || null, sugestao_pelas_regras: sugestaoRegras(n, regras) })),
   };
@@ -389,12 +420,12 @@ const FERRAMENTAS = [
   },
   {
     name: 'contexto_classificacao', title: 'Critérios de classificação da Trinus',
-    description: 'Base para sugerir classificação: áreas responsáveis, empresas do grupo, opções válidas, matriz de risco (critérios Baixa/Média/Alta), regras de triagem por palavra-chave e o histórico de quanto cada tipo de norma costuma ser aplicável. Consulte antes de sugerir uma classificação.',
+    description: 'Base para sugerir classificação: perfil regulatório do grupo (entidades, segmento S4, produtos que opera e não opera, critério principal), áreas responsáveis, opções válidas, matriz de risco (critérios Baixa/Média/Alta), regras de triagem por palavra-chave e o histórico de quanto cada tipo de norma costuma ser aplicável. Consulte antes de sugerir uma classificação.',
     inputSchema: { type: 'object', properties: {} }, fn: contextoClassificacao,
   },
   {
     name: 'normas_para_triagem', title: 'Normas pendentes de análise',
-    description: 'Normas novas (publicadas a partir de 2025) e em análise que ainda não têm sugestão, com ementa completa e a sugestão das regras de triagem. Para classificar todas, chame em lotes: analise e registre cada uma; a lista diminui até zerar (total_pendente).',
+    description: 'Normas novas (publicadas a partir de 2025) e em análise que ainda não têm sugestão, com ementa completa, a sugestão das regras de triagem e o perfil regulatório do grupo (use-o como critério principal). Para classificar todas, chame em lotes: analise e registre cada uma; a lista diminui até zerar (total_pendente).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -451,7 +482,8 @@ const FERRAMENTAS = [
 
 const INSTRUCOES = 'Regulatório Trinus: controle normativo do Compliance da Trinus (normas de BACEN, CMN, CVM, ANBIMA e outros, '
   + 'análise de aplicabilidade, planos de ação e obrigações regulatórias). Só consulta; a única gravação é a sugestão (registrar_sugestao), que não altera a análise. Comece por resumo_regulatorio ou buscar_normas. '
-  + 'Para sugerir classificação de uma norma: obter_norma, contexto_classificacao e precedentes; depois grave com registrar_sugestao. A decisão final é do Compliance, no sistema.';
+  + 'Para sugerir classificação de uma norma: obter_norma, contexto_classificacao e precedentes; depois grave com registrar_sugestao. '
+  + 'Classifique primeiro pelo perfil regulatório do grupo (que entidade a norma alcança: DTVM, SCD, SCI ou gestoras; segmento S4; produtos que opera e não opera); os precedentes servem de apoio. A decisão final é do Compliance, no sistema.';
 
 async function tratarMensagem(m) {
   const id = m && m.id;
@@ -518,4 +550,4 @@ router.all(['/mcp', '/mcp/:chave'], express.json({ limit: '256kb' }), async (req
   return r ? res.json(r) : res.status(202).end();
 });
 
-module.exports = { router, gerarChave, revogarChave, situacao, tratarMensagem };
+module.exports = { router, gerarChave, revogarChave, situacao, tratarMensagem, lerPerfil, gravarPerfil };
