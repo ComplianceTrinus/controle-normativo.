@@ -989,6 +989,8 @@ function vConfig(){const t=S.cfgTab||'usuarios';
   return `<div class="head"><div><h1>Configurações</h1></div></div>
   <nav class="abas" aria-label="Configurações">${[['usuarios','Usuários'],['areas','Áreas'],['regras','Regras de triagem'],['envio','Envio diário'],['lixeira','Lixeira'],['backup','Cópia de segurança'],['integracao','Integrações']].map(([k,l])=>`<a href="#config" data-act="cfg-tab" data-tab="${k}"${k===t?' aria-current="page"':''}>${l}</a>`).join('')}</nav>
   ${t==='usuarios'?vUsuarios():t==='areas'?vAreasCfg():t==='lixeira'?vLixeira():t==='regras'?vRegras():t==='backup'?vBackup():t==='integracao'?vInteg():vEnvios()}`}
+function carregarPerfil(){if(S.perfilCarregando)return;S.perfilCarregando=true;apiJson('/api/admin/integracao/perfil').then(j=>{S.perfReg=j}).catch(e=>{S.perfReg={texto:'',padrao:true};toast(e.message,'crit')}).finally(()=>{S.perfilCarregando=false;render()})}
+async function salvarPerfil(texto){try{S.perfReg=await apiJson('/api/admin/integracao/perfil',{method:'POST',body:JSON.stringify({texto})});S.perfilRasc=null;toast(texto?'Perfil salvo.':'Perfil padrão restaurado.')}catch(e){toast(e.message,'crit')}render()}
 function carregarInteg(){if(S.integCarregando)return;S.integCarregando=true;apiJson('/api/admin/integracao').then(j=>{S.integ=j;S.integErro=''}).catch(e=>{S.integErro=e.message}).finally(()=>{S.integCarregando=false;render()})}
 async function integAcao(qual){if(S.integConf!==qual){S.integConf=qual;return render()}S.integConf='';
   try{if(qual==='gerar'){const j=await apiJson('/api/admin/integracao/gerar',{method:'POST',body:'{}'});S.integChave=j.chave;toast('Chave gerada.')}
@@ -1008,6 +1010,9 @@ function vInteg(){if(!S.isAdmin)return '';if(S.integ===undefined&&!S.integErro)c
       <div class="muted" style="font-size:13px;margin-top:4px">Copilot Studio › agente › Ferramentas › Adicionar ferramenta › Model Context Protocol › autenticação por chave de API, no cabeçalho Authorization.</div></div>`:''}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn${S.integConf==='gerar'?' pri':i.ativa?'':' pri'}" data-act="integ-gerar">${S.integConf==='gerar'?(i.ativa?'Confirmar: a chave atual deixa de funcionar':'Confirmar'):(i.ativa?'Gerar nova chave':'Gerar chave')}</button>
       ${i.ativa?`<button type="button" class="btn${S.integConf==='revogar'?' pri':''}" data-act="integ-revogar">${S.integConf==='revogar'?'Confirmar revogação':'Revogar chave'}</button>`:''}</div>
+    <div style="border-top:1px solid var(--line);padding-top:14px"><h3 style="margin:0 0 8px">Perfil regulatório do grupo</h3>
+      ${S.perfReg===undefined?(carregarPerfil(),'<div class="empty">Carregando…</div>'):`<textarea id="integPerfil" rows="14" class="field" style="width:100%;font-size:13.5px;line-height:1.45">${esc(S.perfilRasc!=null?S.perfilRasc:(S.perfReg.texto||''))}</textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button type="button" class="btn pri" data-act="perfil-salvar">Salvar perfil</button>${S.perfReg.padrao?'':`<button type="button" class="btn" data-act="perfil-padrao">Restaurar padrão</button><span class="muted" style="font-size:13px">Atualizado em ${dt(S.perfReg.em)}${S.perfReg.por?' por '+esc(S.perfReg.por):''}</span>`}</div>`}</div>
     ${S.canWrite&&S.db?`<div style="border-top:1px solid var(--line);padding-top:14px"><h3 style="margin:0 0 8px">Importar sugestões</h3><label class="btn" for="sugFile" style="cursor:pointer">${S.sugImp?esc(S.sugImp):'Escolher arquivo'}<input type="file" id="sugFile" accept=".json" hidden></label></div>`:''}
   </div></div>`}
 // Sugestões de classificação geradas fora do sistema (arquivo .json): grava em sugestaoIa, sem alterar status nem análise.
@@ -1713,6 +1718,8 @@ function handleAct(t,e){const act=t.dataset.act,id=t.dataset.id;
   if(act==='save-cfg')return saveCfg();
   if(act==='run-captura'){t.disabled=true;window.CN_executarCaptura().then(r=>toast(r.mensagem||'Atualização iniciada.')).catch(e=>toast(errMsg(e),'crit'));return}
   if(act==='export-planos')return exportPlanos();
+  if(act==='perfil-salvar')return salvarPerfil(val('integPerfil'));
+  if(act==='perfil-padrao')return salvarPerfil('');
   if(act==='integ-gerar')return integAcao('gerar');
   if(act==='integ-revogar')return integAcao('revogar');
   if(act==='integ-copiar'){const c=$('#'+t.dataset.id);if(c&&navigator.clipboard)navigator.clipboard.writeText(c.value).then(()=>toast('Copiado.'),()=>{c.select();toast('Selecione e copie com Ctrl+C.','crit')});return}
@@ -1786,7 +1793,7 @@ document.addEventListener('change',e=>{const n=e.target.name||'';if(!n.startsWit
 dlg.addEventListener('change',e=>{if(e.target.name==='uPerfil'){const b=$('#uAreasBox');if(b)b.hidden=e.target.value!=='Área responsável'}});
 dlg.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.contains('crRisco'))syncRisco('matriz');else if(e.target.id==='nCrit')syncRisco('select');else if(e.target.id==='nStatus')decSync('status');else if(e.target.id==='nAplic')decSync('aplic');else if(e.target.id==='nPlano')decSync()});
 dlg.addEventListener('change',e=>{if(e.target.id==='evFile'&&e.target.files.length){uploadEv([...e.target.files]);e.target.value=''}if(e.target.id==='impFile'&&e.target.files[0]){readImport(e.target.files[0]);e.target.value=''}});
-main.addEventListener('input',e=>{if(e.target.id==='destNovo')S.destNovo=e.target.value});
+main.addEventListener('input',e=>{if(e.target.id==='destNovo')S.destNovo=e.target.value;if(e.target.id==='integPerfil')S.perfilRasc=e.target.value});
 main.addEventListener('input',e=>{const rg=e.target.dataset&&e.target.dataset.rg;if(rg&&S.regrasEd&&(rg==='palavras'||rg==='tema')){S.regrasEd[+e.target.dataset.i][rg]=e.target.value;return}});
 main.addEventListener('change',e=>{if(e.target.id==='sugFile'&&e.target.files[0]){importarSugestoes(e.target.files[0]);e.target.value=''}});
 main.addEventListener('change',e=>{const rg=e.target.dataset&&e.target.dataset.rg;if(!rg||!S.regrasEd)return;const r=S.regrasEd[+e.target.dataset.i];if(rg==='risco')r.risco=e.target.value;if(rg==='area'){const v=e.target.value;r.areas=(r.areas||[]).filter(x=>norm(x)!==norm(v));if(e.target.checked)r.areas.push(v)}});
