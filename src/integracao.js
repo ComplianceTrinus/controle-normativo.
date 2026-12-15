@@ -64,12 +64,14 @@ const PERFIL_PADRAO = [
   '- Trinus SCD: sociedade de crédito direto (Res. CMN 5.050). Crédito, conta de pagamento, emissão de moeda eletrônica e Pix (sem Pix Automático e sem Pix Saque/Troco). Aderente à autorregulação de consignado da FEBRABAN e endossante de consignado CLT (Crédito do Trabalhador). Valem para ela as resoluções do CMN para instituições financeiras.',
   '- SCFI (sociedade de crédito, financiamento e investimento): capta por CDB (associada ao FGC) e emite LCI, CCB e CCI. Não capta poupança nem depósito à vista.',
   '- Gestoras de fundos de investimento: reguladas pela CVM (Res. CVM 175 e 21) e aderentes ao Código ANBIMA de Administração e Gestão de Recursos de Terceiros (certificações, REUNE). Atuam com FIDC.',
+  '- Empresas não reguladas do grupo: não são supervisionadas pelo BCB, pela CVM nem pela ANBIMA, mas seguem normas gerais (LGPD e ANPD, trabalhistas e previdenciárias, tributárias, societárias, anticorrupção, PLD de setores não financeiros, consumidor).',
   'Não atua com: poupança, depósito à vista, crédito rural, câmbio, consórcio, cooperativa, Open Finance, cartão de crédito, arrendamento mercantil, consignado INSS, repasses do BNDES, crédito ao setor público, investidores não residentes, ativos virtuais.',
 ].join('\n');
 const COMO_CLASSIFICAR = 'Classifique em filtros, nesta ordem: '
   + '1) Regime prudencial: todas as entidades do grupo estão no S4 e no conglomerado Tipo 3. Norma exclusiva de outro segmento (S1, S2, S3, S5) ou de outro tipo (Tipo 1, Tipo 2) é Não aplicável. '
   + '2) Tipo de instituição: a norma alcança DTVM, SCD, SCFI ou gestora? Se for dirigida só a outro tipo de instituição, é Não aplicável. '
   + '3) Produto ou atividade: a entidade alcançada opera o produto ou a atividade tratada (perfil acima)? Se não opera, é Não aplicável. '
+  + 'Normas gerais (LGPD/ANPD, trabalhistas, previdenciárias, tributárias, societárias, anticorrupção, consumidor) não passam pelos filtros 1 e 2: alcançam todas as empresas do grupo, inclusive as não reguladas. Classifique como Aplicável quando forem relevantes para o grupo (obrigação nova, mudança de prazo, de alíquota, de procedimento ou de sanção), dizendo quais empresas são alcançadas; avisos, atos internos do órgão e assuntos que não tocam o grupo são Não aplicável. '
   + '4) Precedentes: use para manter coerência com decisões anteriores; quando o precedente contrariar os filtros, aponte a divergência. '
   + 'Na justificativa, diga em qual filtro a norma parou ou qual entidade e atividade ela alcança.';
 async function lerPerfil() {
