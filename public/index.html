@@ -1735,13 +1735,25 @@ async function runImport(){const rows=(S.importRows||[]).filter(r=>(!r._dup&&!r.
   catch(e){window.CN_pausa=false;S.busy=false;onWriteErr(e);if(ok)toast(ok+' normas foram importadas antes do erro.','crit');S.importRows=null;drawDlg()}}
 async function saveXlsx(rows,sheet,filename){if(!S.downloads||!window.XLSX)return;const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheet);
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});try{await S.downloads.save({filename,data:new Uint8Array(out)})}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
-function dExport(){const mk=S.expModo==='mk',n=filtNormas().length;
+function dExport(){const m=S.expModo||'normal',n=m==='aplic'?filtNormas().filter(aplicMk).length:filtNormas().length;
   return `<form class="dlg" data-form="export"><header><div class="t"><h2>Exportar normas</h2></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
   <div class="content single"><div class="form">
-    <nav class="abas" aria-label="Formato">${[['normal','Padrão (Excel)'],['mk','Formato MK (CSV)']].map(([k,l])=>`<button type="button" data-act="exp-modo" data-modo="${k}"${(mk?'mk':'normal')===k?' aria-current="page"':''}>${l}</button>`).join('')}</nav>
-    <div style="font-size:14px"><b>${n}</b> normas da lista atual</div></div></div>
+    <nav class="abas" aria-label="Formato">${[['normal','Padrão (Excel)'],['mk','Formato MK (CSV)'],['aplic','Aplicação para o MK (CSV)']].map(([k,l])=>`<button type="button" data-act="exp-modo" data-modo="${k}"${m===k?' aria-current="page"':''}>${l}</button>`).join('')}</nav>
+    <div style="font-size:14px"><b>${n}</b> ${m==='aplic'?'normas com análise na lista atual':'normas da lista atual'}</div></div></div>
   <footer><span></span><div class="r"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri" type="submit"${n?'':' disabled'}>Exportar</button></div></footer></form>`}
-async function runExport(){if(S.expModo==='mk')await exportMk();else await exportNormas();closeDlg()}
+async function runExport(){if(S.expModo==='mk')await exportMk();else if(S.expModo==='aplic')await exportAplicMk();else await exportNormas();closeDlg()}
+// ---- Aplicação para o MK: arquivo do "Importar aplicação de normas" (14 colunas na ordem padrão do MK, sem cabeçalho, ; e ANSI) ----
+const aplicMk=n=>!!aplicOf(n)&&!n.excluidoEm;
+function aplicLinha(n){const ap=aplicOf(n),st=n.status||'Nova',num=/^[\d.]+$/.test(n.numero||'')?String(n.numero).replace(/\./g,''):(n.numero||'');
+  return [MK_ORG_NOME(n.orgao),n.tipo||'',num,fmtD(n.dataPublicacao)||'',ap==='Aplicável'?({Alta:'Alto',Média:'Médio',Baixa:'Baixo'}[n.criticidade]||''):'',
+    ap==='Aplicável'?'Sim':'Não',['Sim','Não'].includes(n.atualizaPolitica)?n.atualizaPolitica:'',['Sim','Não'].includes(n.envioRegulador)?n.envioRegulador:'',n.observacoes||'','Não',
+    ['Adequada','Não aplicável','Revogada'].includes(st)||ap==='Não aplicável'?'Finalizada':'Em andamento',n.area||'','','']}
+// Windows-1252 (o mesmo do "Salvar como CSV" do Excel)
+const CP1252={'€':128,'‚':130,'ƒ':131,'„':132,'…':133,'†':134,'‡':135,'ˆ':136,'‰':137,'Š':138,'‹':139,'Œ':140,'Ž':142,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'˜':152,'™':153,'š':154,'›':155,'œ':156,'ž':158,'Ÿ':159};
+const ansi=t=>Uint8Array.from(Array.from(t.normalize('NFC'),c=>{const k=c.codePointAt(0);return k<128||(k>=160&&k<256)?k:(CP1252[c]||63)}));
+async function exportAplicMk(){if(!S.downloads)return;const limpa=x=>String(x??'').replace(/\r?\n|\r/g,' ').replace(/;/g,',').trim();
+  const linhas=filtNormas().filter(aplicMk).map(n=>aplicLinha(n).map(limpa).join(';')).join('\r\n');
+  try{await S.downloads.save({filename:'aplicacao-mk-'+today()+'.csv',data:ansi(linhas+'\r\n')})}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
 // ---- Formato MK: mesmas colunas da exportação "Compliance - MKCompliance", em CSV (;) para subir no MK ----
 const MK_COLS=['Orgão Regulador','Tipo','Número','Data do Normativo','Ementa','Situação do Documento','Data de início de vigência','Vigência','Data de Revogação','Data de Publicação no MKCompliance','Aplicável a Instituição','Áreas afetadas','Diretorias Afetadas','Status da aplicação','Impacto','Há política interna?','Requer envio de Informações ao Regulador?','Observação','Status do Envio','Enviado por','Data de envio','Prazo de Avaliação','Enviado para','Enviado para Área','Diretoria','Data de Resposta','Comentário','Escrito por','Escrito para','Área demandada','Diretoria demandada','Resposta/Nome do estudo','Situação','Requer plano de ação','Gestor Responsável','Plano de ação','Progresso','Complementos','Data de Resposta/entrega do plano','Áreas relacionadas ao plano de ação','Normativo relacionado','Criticidade'];
 const MK_ORG_NOME=o=>{for(const k in MK_ORG)if(MK_ORG[k]===o)return MK_NOME[k]||o;return o};
