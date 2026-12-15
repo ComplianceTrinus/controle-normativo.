@@ -1700,6 +1700,7 @@ async function readImportMk(file){try{const wb=XLSX.read(await file.arrayBuffer(
     if(ex){if(branco&&!temAnalise(ex)&&!ex.sugestaoIa&&(n._sug=sugAuto(ex))){n._dup=true;n._auto=ex.id}
       else if(branco||mkFp(mkSet(ex,n))===mkFp(ex))n._dup=true;else if(!temAnalise(ex)||mkDono(ex))n._upd=ex.id;else{n._dup=true;n._manter=true}}
     return n});
+  gravarMkBase(Object.fromEntries(S.importRows.filter(n=>!n._err).map(n=>[n.chave,mkAssin(n)])));
   drawDlg()}catch(e){toast('Não foi possível ler o arquivo. Confira se é a planilha exportada do MK em .xlsx.','crit')}}
 async function readImport(file){if(S.impModo==='mk')return readImportMk(file);try{const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];const raw=XLSX.utils.sheet_to_json(ws,{defval:'',raw:true});
   if(!raw.length){toast('A planilha está vazia.','crit');return}
@@ -1735,15 +1736,21 @@ async function runImport(){const rows=(S.importRows||[]).filter(r=>(!r._dup&&!r.
   catch(e){window.CN_pausa=false;S.busy=false;onWriteErr(e);if(ok)toast(ok+' normas foram importadas antes do erro.','crit');S.importRows=null;drawDlg()}}
 async function saveXlsx(rows,sheet,filename){if(!S.downloads||!window.XLSX)return;const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheet);
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});try{await S.downloads.save({filename,data:new Uint8Array(out)})}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
-function dExport(){const m=S.expModo||'normal',n=m==='aplic'?filtNormas().filter(aplicMk).length:filtNormas().length;
+function dExport(){const m=S.expModo||'normal',so=S.expSoMud!==false,n=m==='aplic'?filtNormas().filter(x=>aplicMk(x)&&(!so||mudouMk(x))).length:filtNormas().length;
   return `<form class="dlg" data-form="export"><header><div class="t"><h2>Exportar normas</h2></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
   <div class="content single"><div class="form">
     <nav class="abas" aria-label="Formato">${[['normal','Padrão (Excel)'],['mk','Formato MK (CSV)'],['aplic','Aplicação para o MK (CSV)']].map(([k,l])=>`<button type="button" data-act="exp-modo" data-modo="${k}"${m===k?' aria-current="page"':''}>${l}</button>`).join('')}</nav>
-    <div style="font-size:14px"><b>${n}</b> ${m==='aplic'?'normas com análise na lista atual':'normas da lista atual'}</div></div></div>
+    ${m==='aplic'?`<label class="chk"><input type="checkbox" data-act="exp-somud"${so?' checked':''}> Só o que mudou desde o último envio ao MK</label>`:''}
+    <div style="font-size:14px"><b>${n}</b> ${m==='aplic'?(so?'normas com mudança na lista atual':'normas com análise na lista atual'):'normas da lista atual'}</div></div></div>
   <footer><span></span><div class="r"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri" type="submit"${n?'':' disabled'}>Exportar</button></div></footer></form>`}
 async function runExport(){if(S.expModo==='mk')await exportMk();else if(S.expModo==='aplic')await exportAplicMk();else await exportNormas();closeDlg()}
 // ---- Aplicação para o MK: arquivo do "Importar aplicação de normas" (14 colunas na ordem padrão do MK, sem cabeçalho, ; e ANSI) ----
 const aplicMk=n=>!!aplicOf(n)&&!n.excluidoEm;
+// Assinatura da aplicação (campos que vão para o MK): compara o que está no sistema com o que o MK já tem
+const mkAssin=n=>{const t=aplicLinha(n).slice(4,12).map(x=>String(x??'').replace(/\s+/g,' ').trim()).join('|');let h=0,g=7;for(const c of t){const k=c.codePointAt(0);h=(h*31+k)%2147483647;g=(g*131+k)%2147483629}return h.toString(36)+'.'+g.toString(36)+'.'+t.length};
+const mudouMk=n=>!S.mkBase||S.mkBase[n.chave]!==mkAssin(n);
+async function carregarMkBase(){try{const j=await apiJson('/api/mk-envio');S.mkBase=j.base||{}}catch(e){S.mkBase=null}}
+function gravarMkBase(itens){if(!Object.keys(itens).length)return;S.mkBase={...(S.mkBase||{}),...itens};apiJson('/api/mk-envio',{method:'PUT',body:JSON.stringify({itens})}).catch(()=>{})}
 function aplicLinha(n){const ap=aplicOf(n),st=n.status||'Nova',num=/^[\d.]+$/.test(n.numero||'')?String(n.numero).replace(/\./g,''):(n.numero||'');
   return [MK_ORG_NOME(n.orgao),n.tipo||'',num,fmtD(n.dataPublicacao)||'',ap==='Aplicável'?({Alta:'Alto',Média:'Médio',Baixa:'Baixo'}[n.criticidade]||''):'',
     ap==='Aplicável'?'Sim':'Não',['Sim','Não'].includes(n.atualizaPolitica)?n.atualizaPolitica:'',['Sim','Não'].includes(n.envioRegulador)?n.envioRegulador:'',n.observacoes||'','Não',
@@ -1752,8 +1759,9 @@ function aplicLinha(n){const ap=aplicOf(n),st=n.status||'Nova',num=/^[\d.]+$/.te
 const CP1252={'€':128,'‚':130,'ƒ':131,'„':132,'…':133,'†':134,'‡':135,'ˆ':136,'‰':137,'Š':138,'‹':139,'Œ':140,'Ž':142,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'˜':152,'™':153,'š':154,'›':155,'œ':156,'ž':158,'Ÿ':159};
 const ansi=t=>Uint8Array.from(Array.from(t.normalize('NFC'),c=>{const k=c.codePointAt(0);return k<128||(k>=160&&k<256)?k:(CP1252[c]||63)}));
 async function exportAplicMk(){if(!S.downloads)return;const limpa=x=>String(x??'').replace(/\r?\n|\r/g,' ').replace(/;/g,',').trim();
-  const linhas=filtNormas().filter(aplicMk).map(n=>aplicLinha(n).map(limpa).join(';')).join('\r\n');
-  try{await S.downloads.save({filename:'aplicacao-mk-'+today()+'.csv',data:ansi(linhas+'\r\n')})}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
+  const lista=filtNormas().filter(n=>aplicMk(n)&&(S.expSoMud===false||mudouMk(n)));if(!lista.length){toast('Nenhuma norma mudou desde o último envio ao MK.');return}
+  const linhas=lista.map(n=>aplicLinha(n).map(limpa).join(';')).join('\r\n');
+  try{const r=await S.downloads.save({filename:'aplicacao-mk-'+today()+'.csv',data:ansi(linhas+'\r\n')});if(r&&r.status==='saved')gravarMkBase(Object.fromEntries(lista.map(n=>[n.chave,mkAssin(n)])))}catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o arquivo.','crit')}}
 // ---- Formato MK: mesmas colunas da exportação "Compliance - MKCompliance", em CSV (;) para subir no MK ----
 const MK_COLS=['Orgão Regulador','Tipo','Número','Data do Normativo','Ementa','Situação do Documento','Data de início de vigência','Vigência','Data de Revogação','Data de Publicação no MKCompliance','Aplicável a Instituição','Áreas afetadas','Diretorias Afetadas','Status da aplicação','Impacto','Há política interna?','Requer envio de Informações ao Regulador?','Observação','Status do Envio','Enviado por','Data de envio','Prazo de Avaliação','Enviado para','Enviado para Área','Diretoria','Data de Resposta','Comentário','Escrito por','Escrito para','Área demandada','Diretoria demandada','Resposta/Nome do estudo','Situação','Requer plano de ação','Gestor Responsável','Plano de ação','Progresso','Complementos','Data de Resposta/entrega do plano','Áreas relacionadas ao plano de ação','Normativo relacionado','Criticidade'];
 const MK_ORG_NOME=o=>{for(const k in MK_ORG)if(MK_ORG[k]===o)return MK_NOME[k]||o;return o};
@@ -1844,7 +1852,8 @@ function handleAct(t,e){const act=t.dataset.act,id=t.dataset.id;
   if(act==='import'){S.importRows=null;S.impModo='normal';return openDlg({type:'import',narrow:false})}
   if(act==='imp-modo'){S.impModo=t.dataset.modo;S.importRows=null;return drawDlg()}
   if(act==='export-normas'){S.expModo=S.expModo||'normal';return openDlg({type:'export',narrow:true})}
-  if(act==='exp-modo'){S.expModo=t.dataset.modo;return drawDlg()}
+  if(act==='exp-modo'){S.expModo=t.dataset.modo;if(S.expModo==='aplic'&&!S.mkBase)return carregarMkBase().then(drawDlg);return drawDlg()}
+  if(act==='exp-somud'){S.expSoMud=t.checked;return drawDlg()}
   if(act==='export-acoes')return exportAcoes();
   if(act==='pdf-acoes')return pdfAcoes();
   if(act==='ac-graf'){S.afGraf=S.afGraf===false;return render()}
