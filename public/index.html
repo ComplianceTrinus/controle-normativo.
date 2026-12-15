@@ -1246,19 +1246,23 @@ function acGraficos(list,pdf){
   return `<div class="cols acgraf">${P('Por situação',hbars(sit))}${P('Por prazo',hbars(pz))}${P('Por área',ar.length?hbars(ar):'<div class="muted" style="font-size:14px">Nenhuma ação.</div>')}</div>`}
 function vAcoes(){
   const f=S.af;const loading=!S.loaded.acoes;const list=filtAcoes();
+  // Área responsável: filtros só com as áreas do usuário e os órgãos das ações que ele vê
+  const arAc=S.isArea?[...((S.me&&S.me.areas)||[])].sort((a,b)=>a.localeCompare(b,'pt-BR')):areasAcoes();
+  const orgAc=S.isArea?ORGAOS.filter(o=>S.acoes.some(a=>{const n=S.normas.find(x=>x.id===a.normaId);return n&&n.orgao===o})):ORGAOS;
+  const semFiltros=S.isArea&&!S.acoes.length;
   const rows=list.map(({a,st,n})=>`<tr data-act="open-acao" data-id="${esc(a.id)}"><td class="nowrap num">${prazoTxt(a.prazo,st==='Concluída'||st==='Cancelada')}</td><td><div style="font-weight:600" class="clip">${esc(a.descricao)}</div>${a.gap?`<div class="sub clip">Gap: ${esc(a.gap)}</div>`:''}</td><td>${n?`${og(n.orgao)} <span class="sub">${esc(cite(n))}</span>`:'<span class="muted">Sem norma</span>'}</td><td>${esc(a.responsavel||'—')}${a.area?`<div class="sub">${esc(a.area)}</div>`:''}</td><td>${pill(st,AC_COLOR[st]||'info')}</td><td class="num">${(a.evidencias||[]).length||'<span class="muted">—</span>'}</td></tr>`).join('');
   return `<div class="head"><div><h1>Planos de ação</h1></div>
     <div class="actions">${S.acoes.length?`<button class="btn" data-act="ac-graf">${S.afGraf===false?'Mostrar gráficos':'Ocultar gráficos'}</button>`:''}${S.downloads&&window.XLSX?`<button class="btn" data-act="export-acoes">Exportar Excel</button>`:''}<button class="btn" data-act="pdf-acoes">Exportar PDF</button>${S.canWrite&&S.db?`<button class="btn pri" data-act="new-acao">Nova ação</button>`:''}</div></div>
-  <div class="toolbar"><input type="search" id="aq" placeholder="Buscar por ação, gap, responsável ou norma" value="${esc(f.q)}" aria-label="Buscar ações">
+  ${semFiltros?'':`<div class="toolbar"><input type="search" id="aq" placeholder="Buscar por ação, gap, responsável ou norma" value="${esc(f.q)}" aria-label="Buscar ações">
     <select id="as" aria-label="Status">${opts([...ST_ACAO,'Atrasada'],f.status,'Todos os status')}</select>
-    <select id="aa" aria-label="Área">${opts(areasAcoes(),f.area||'','Todas as áreas')}</select>
-    <select id="ao" aria-label="Órgão">${opts(ORGAOS,f.orgao||'','Todos os órgãos')}</select>
+    ${arAc.length>1?`<select id="aa" aria-label="Área">${opts(arAc,f.area||'','Todas as áreas')}</select>`:''}
+    <select id="ao" aria-label="Órgão">${opts(orgAc,f.orgao||'','Todos os órgãos')}</select>
     <select id="ap" aria-label="Situação do prazo"><option value="">Qualquer prazo</option>${PRAZO_F.map(([k,t])=>`<option value="${k}"${f.prazo===k?' selected':''}>${t}</option>`).join('')}</select>
     <label class="dtf">Prazo de<input type="date" id="ade" value="${esc(f.de||'')}"></label><label class="dtf">até<input type="date" id="aate" value="${esc(f.ate||'')}"></label>
-    ${temFiltroAc()?`<button class="btn sm" data-act="clear-af">Limpar filtros</button>`:''}</div>
+    ${temFiltroAc()?`<button class="btn sm" data-act="clear-af">Limpar filtros</button>`:''}</div>`}
   ${S.acoes.length&&S.afGraf!==false?acGraficos(list):''}
   ${list.length?`<div class="tblwrap"><table class="tbl"><thead><tr><th>Prazo</th><th>Ação</th><th>Norma</th><th>Responsável</th><th>Status</th><th>Evidências</th></tr></thead><tbody>${rows}</tbody></table></div>`
-  :`<div class="panel"><div class="empty">${loading?'Carregando ações…':S.acoes.length?'Nenhuma ação corresponde aos filtros.':'Nenhum plano de ação ainda. Abra uma norma aplicável e registre as ações de adequação.'}</div></div>`}`;
+  :`<div class="panel"><div class="empty">${loading?'Carregando ações…':S.acoes.length?'Nenhuma ação corresponde aos filtros.':(S.isArea?'Nenhum plano de ação para a sua área.':'Nenhum plano de ação ainda. Abra uma norma aplicável e registre as ações de adequação.')}</div></div>`}`;
 }
 /* PDF dos planos de ação com os mesmos filtros da tela */
 function pdfAcoes(){const list=filtAcoes();if(!list.length){toast('Nenhuma ação corresponde aos filtros.','crit');return}
