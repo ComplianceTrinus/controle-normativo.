@@ -841,10 +841,13 @@ function prazoChip(e){if(!e.prazo)return '';const d=days(e.prazo);let c,t;
   if(e.respondidoEm){c='ok';t='Retorno enviado'}else if(d<0){c='crit';t=`Atrasado há ${-d} dia${d<-1?'s':''}`}else if(d===0){c='warn';t='Vence hoje'}else if(d<=3){c='warn';t=`Faltam ${d} dia${d>1?'s':''}`}else{c='acc';t=`Faltam ${d} dias`}
   return `<div class="prazo p-${c}"><span class="pl">Prazo para retorno</span><b>${esc(fmtD(e.prazo))}</b><span class="pt">${t}</span></div>`}
 function encStatus(e){if(e.respondidoEm)return['Respondida','ok'];const d=days(e.prazo);if(d==null)return['Aguardando retorno','info'];if(d<0)return[`Atrasada ${-d}d`,'crit'];if(e.estudoEm)return['Em estudo','warn'];if(d===0)return['Vence hoje','warn'];if(d<=3)return[`Vence em ${d}d`,'warn'];return['Aguardando retorno','info']}
-function vRecebidas(){const loading=S.enc===undefined;const l=S.enc||[];ensureNames(l.map(e=>e.por));
+function vRecebidas(){const loading=S.enc===undefined;const todas=S.enc||[];ensureNames(todas.map(e=>e.por));
+  const sit=e=>e.respondidoEm?'resp':days(e.prazo)!=null&&days(e.prazo)<0?'atr':'pend';const f=S.rf||'';const l=f?todas.filter(e=>sit(e)===f):todas;
+  const kp=(v,lb)=>`<button class="kpi${f===v?' on':''}" data-act="rf" data-v="${v}" aria-pressed="${f===v}"><span class="v">${loading?'–':todas.filter(e=>sit(e)===v).length}</span><span class="l">${lb}</span></button>`;
   const rows=l.map(e=>{const n=S.normas.find(x=>x.id===e.normaId);if(!n)return '';return `<tr data-act="open-norma" data-id="${esc(n.id)}"><td class="nowrap num">${esc(fmtDT(e.em))}</td><td>${og(n.orgao)}</td><td><div class="cite">${esc(cite(n))}</div><div class="sub">${esc(e.area)}</div></td><td><div class="clip">${esc(n.ementa)}</div></td><td><div class="clip">${esc(e.mensagem||'—')}</div><div class="sub">por ${esc(nameOf(e.por))}</div></td><td class="nowrap">${prazoChip(e)}</td></tr>`}).join('');
   return `<div class="head"><div><h1>Normas recebidas</h1></div></div>
-  ${rows?`<div class="tblwrap"><table class="tbl"><thead><tr><th>Recebida em</th><th>Órgão</th><th>Norma</th><th>Ementa</th><th>Orientação do Compliance</th><th>Prazo de retorno</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="panel"><div class="empty">${loading||!S.loaded.normas?'Carregando…':'Nenhuma norma encaminhada para a sua área ainda.'}</div></div>`}`}
+  ${todas.length?`<div class="kpis kpis-n">${kp('pend','Pendentes')}${kp('atr','Atrasadas')}${kp('resp','Respondidas')}</div>`:''}
+  ${rows?`<div class="tblwrap"><table class="tbl"><thead><tr><th>Recebida em</th><th>Órgão</th><th>Norma</th><th>Ementa</th><th>Orientação do Compliance</th><th>Prazo de retorno</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="panel"><div class="empty">${loading||!S.loaded.normas?'Carregando…':(f&&todas.length?'Nenhuma norma nesta situação.':'Nenhuma norma encaminhada para a sua área ainda.')}</div></div>`}`}
 function encHist(id){const l=(S.enc||[]).filter(e=>e.normaId===id);if(!l.length)return '';ensureNames(l.map(e=>e.por));
   ensureNames(l.map(e=>e.respondidoPor).concat(l.map(e=>e.estudoPor)));
   return l.map(e=>`<div class="it" style="cursor:default"><div class="top"><b>${esc(e.area)}</b>${pill(...encStatus(e))}</div>
@@ -1766,6 +1769,7 @@ function handleAct(t,e){const act=t.dataset.act,id=t.dataset.id;
   if(act==='ac-graf'){S.afGraf=S.afGraf===false;return render()}
   if(act==='template')return template();
   if(act==='clear-nf'){S.nf={q:'',orgao:'',status:'',crit:'',apl:'',cons:''};return render()}
+  if(act==='rf'){S.rf=S.rf===t.dataset.v?'':t.dataset.v;return render()}
   if(act==='clear-af'){S.af={q:'',status:'',area:'',orgao:'',prazo:'',de:'',ate:''};return render()}
   if(act==='com-add')return addCom(t);
   if(act==='enc-send')return sendEnc(t);
