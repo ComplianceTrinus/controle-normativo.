@@ -58,17 +58,20 @@ async function situacao() {
 // ---- Perfil regulatório do grupo (editável em Configurações > Integrações) ----
 const ID_PERFIL = 'perfil_regulatorio';
 const PERFIL_PADRAO = [
+  'Regime prudencial (primeiro filtro): todas as entidades estão no S4 e no conglomerado Tipo 3 (Res. BCB 199, 200, 265, 331 e 334). Não se aplicam regras exclusivas de Tipo 1 (ex.: Res. CMN 4.557, 4.945, 4.955, 4.958), de S1/S2 (LCR, NSFR, ICAAP, modelos internos) nem de S5 (PRS5, RWAS5).',
   'Entidades do grupo Trinus:',
-  '- Trinus DTVM: distribuidora de títulos e valores mobiliários (BCB e CVM). Desde as Res. BCB 367 e 368/2024 está no escopo das Res. BCB 2, 5, 6, 7, 8, 9, 13, 15, 28, 33, 59, 65, 66, 85, 92, 93, 120, 146, 155, 168, 170 e 260. As Res. CMN 5.116 e 5.117 a excluíram de várias resoluções do CMN (4.595, 4.860, 4.893, 4.949, 4.968, 4.984 e outras).',
-  '- Trinus SCD: sociedade de crédito direto (Res. CMN 5.050). Concede crédito com recursos próprios e emite CCB. Participa do Pix, sem Pix Automático e sem Pix Saque/Troco. Seguem valendo para ela as resoluções do CMN para instituições financeiras.',
-  '- SCI: sociedade de crédito imobiliário (Res. CMN 5.000). Crédito imobiliário, LCI, LIG e SFH. Não capta poupança.',
-  '- Gestoras de recursos: reguladas pela CVM (Res. CVM 175 e 21) e pela ANBIMA (Código de Administração e Gestão de Recursos de Terceiros, certificações, REUNE). Atuam com FIDC.',
-  'Segmento prudencial: conglomerado S4. Não se aplicam regras exclusivas de S1/S2 (LCR, NSFR, ICAAP, modelos internos) nem de S5 (PRS5, RWAS5).',
-  'Não atua com: captação de depósitos ou poupança, crédito rural, câmbio, consórcio, cooperativa, Open Finance, cartão de crédito, arrendamento mercantil, consignado INSS, repasses do BNDES, crédito ao setor público, investidores não residentes, ativos virtuais.',
+  '- Trinus DTVM: regulada pelo BCB e pela CVM. Faz distribuição, custódia e agente fiduciário. Aderente aos Códigos ANBIMA de Ofertas Públicas, de Distribuição e de Negociação de Instrumentos Financeiros. Desde as Res. BCB 367 e 368/2024 está no escopo das Res. BCB 2, 5, 6, 7, 8, 9, 13, 15, 28, 33, 59, 65, 66, 85, 92, 93, 120, 146, 155, 168, 170 e 260; as Res. CMN 5.116 e 5.117 a excluíram de várias resoluções do CMN (4.595, 4.860, 4.893, 4.949, 4.968, 4.984 e outras).',
+  '- Trinus SCD: sociedade de crédito direto (Res. CMN 5.050). Crédito, conta de pagamento, emissão de moeda eletrônica e Pix (sem Pix Automático e sem Pix Saque/Troco). Aderente à autorregulação de consignado da FEBRABAN e endossante de consignado CLT (Crédito do Trabalhador). Valem para ela as resoluções do CMN para instituições financeiras.',
+  '- SCFI (sociedade de crédito, financiamento e investimento): capta por CDB (associada ao FGC) e emite LCI, CCB e CCI. Não capta poupança nem depósito à vista.',
+  '- Gestoras de fundos de investimento: reguladas pela CVM (Res. CVM 175 e 21) e aderentes ao Código ANBIMA de Administração e Gestão de Recursos de Terceiros (certificações, REUNE). Atuam com FIDC.',
+  'Não atua com: poupança, depósito à vista, crédito rural, câmbio, consórcio, cooperativa, Open Finance, cartão de crédito, arrendamento mercantil, consignado INSS, repasses do BNDES, crédito ao setor público, investidores não residentes, ativos virtuais.',
 ].join('\n');
-const COMO_CLASSIFICAR = 'Primeiro verifique se a norma alcança alguma entidade do grupo (tipo de instituição, segmento prudencial, produto ou atividade). '
-  + 'Se não alcança nenhuma, é Não aplicável. Se alcança, diga na justificativa qual entidade e por quê. '
-  + 'Precedentes servem para manter coerência com decisões anteriores, não substituem essa verificação; quando o precedente contrariar o perfil, aponte a divergência.';
+const COMO_CLASSIFICAR = 'Classifique em filtros, nesta ordem: '
+  + '1) Regime prudencial: todas as entidades do grupo estão no S4 e no conglomerado Tipo 3. Norma exclusiva de outro segmento (S1, S2, S3, S5) ou de outro tipo (Tipo 1, Tipo 2) é Não aplicável. '
+  + '2) Tipo de instituição: a norma alcança DTVM, SCD, SCFI ou gestora? Se for dirigida só a outro tipo de instituição, é Não aplicável. '
+  + '3) Produto ou atividade: a entidade alcançada opera o produto ou a atividade tratada (perfil acima)? Se não opera, é Não aplicável. '
+  + '4) Precedentes: use para manter coerência com decisões anteriores; quando o precedente contrariar os filtros, aponte a divergência. '
+  + 'Na justificativa, diga em qual filtro a norma parou ou qual entidade e atividade ela alcança.';
 async function lerPerfil() {
   const e = (await lerSistema(ID_PERFIL)) || {};
   return { texto: e.texto || PERFIL_PADRAO, padrao: !e.texto, em: e.em || null, por: e.por || '' };
@@ -420,7 +423,7 @@ const FERRAMENTAS = [
   },
   {
     name: 'contexto_classificacao', title: 'Critérios de classificação da Trinus',
-    description: 'Base para sugerir classificação: perfil regulatório do grupo (entidades, segmento S4, produtos que opera e não opera, critério principal), áreas responsáveis, opções válidas, matriz de risco (critérios Baixa/Média/Alta), regras de triagem por palavra-chave e o histórico de quanto cada tipo de norma costuma ser aplicável. Consulte antes de sugerir uma classificação.',
+    description: 'Base para sugerir classificação: perfil regulatório do grupo (entidades, S4 e Tipo 3, produtos que opera e não opera, critério principal), áreas responsáveis, opções válidas, matriz de risco (critérios Baixa/Média/Alta), regras de triagem por palavra-chave e o histórico de quanto cada tipo de norma costuma ser aplicável. Consulte antes de sugerir uma classificação.',
     inputSchema: { type: 'object', properties: {} }, fn: contextoClassificacao,
   },
   {
@@ -483,7 +486,7 @@ const FERRAMENTAS = [
 const INSTRUCOES = 'Regulatório Trinus: controle normativo do Compliance da Trinus (normas de BACEN, CMN, CVM, ANBIMA e outros, '
   + 'análise de aplicabilidade, planos de ação e obrigações regulatórias). Só consulta; a única gravação é a sugestão (registrar_sugestao), que não altera a análise. Comece por resumo_regulatorio ou buscar_normas. '
   + 'Para sugerir classificação de uma norma: obter_norma, contexto_classificacao e precedentes; depois grave com registrar_sugestao. '
-  + 'Classifique primeiro pelo perfil regulatório do grupo (que entidade a norma alcança: DTVM, SCD, SCI ou gestoras; segmento S4; produtos que opera e não opera); os precedentes servem de apoio. A decisão final é do Compliance, no sistema.';
+  + 'Classifique primeiro pelo perfil regulatório do grupo (que entidade a norma alcança: DTVM, SCD, SCFI ou gestoras; S4 e Tipo 3; produtos que opera e não opera); os precedentes servem de apoio. A decisão final é do Compliance, no sistema.';
 
 async function tratarMensagem(m) {
   const id = m && m.id;
