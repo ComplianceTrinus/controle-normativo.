@@ -368,6 +368,12 @@ app.get('/api/admin/integracao', admin, async (req, res) => {
 app.post('/api/admin/integracao/gerar', admin, async (req, res) => {
   try { res.json({ chave: await integracao.gerarChave(usuario(req)) }); } catch (e) { tratarErro(res, e); }
 });
+app.get('/api/admin/integracao/perfil', admin, async (req, res) => {
+  try { res.json(await integracao.lerPerfil()); } catch (e) { tratarErro(res, e); }
+});
+app.post('/api/admin/integracao/perfil', admin, async (req, res) => {
+  try { res.json(await integracao.gravarPerfil((req.body || {}).texto, usuario(req))); } catch (e) { tratarErro(res, e); }
+});
 app.post('/api/admin/integracao/revogar', admin, async (req, res) => {
   try { await integracao.revogarChave(usuario(req)); res.json({ ok: true }); } catch (e) { tratarErro(res, e); }
 });
